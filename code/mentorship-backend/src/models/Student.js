@@ -6,7 +6,8 @@ const studentSchema = new mongoose.Schema(
     rollNumber: { type: String, required: true, unique: true, trim: true },
     department: { type: String, trim: true },
     semester: { type: Number, min: 1, max: 12 },
-    mentor: { type: mongoose.Schema.Types.ObjectId, ref: "Mentor" }
+    focusArea: { type: String, trim: true, default: "" },
+    mentor: { type: mongoose.Schema.Types.ObjectId, ref: "Mentor", default: null }
   },
   { timestamps: true }
 );

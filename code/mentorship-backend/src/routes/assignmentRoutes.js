@@ -1,56 +1,3 @@
-// const express = require("express");
-
-// // const {
-// //     createAssignment,
-// //     getAssignments
-// // } = require("../controllers/assignmentController");
-// const {
-//     createAssignment,
-//     getAssignments,
-//     reassignStudent
-// } = require("../controllers/assignmentController");
-
-// const router = express.Router();
-
-// router.post("/", createAssignment);
-// router.get("/", getAssignments);
-// router.put("/:id/reassign", reassignStudent);
-
-// module.exports = router;
-
-
-
-
-// const express = require("express");
-// const {
-//     protect,
-//     authorizeRoles
-// } = require("../middleware/authMiddleware");
-
-// const {
-//     createAssignment,
-//     getAssignments,
-//     reassignStudent,
-//     getDepartmentSummary,
-//     requestMentorAllocation
-// } = require("../controllers/assignmentController");
-
-// const router = express.Router();
-
-// router.post("/", createAssignment);
-// router.get("/", getAssignments);
-// router.get("/summary", getDepartmentSummary);
-// router.post("/request", protect, requestMentorAllocation);
-// // router.put("/:id/reassign", reassignStudent);
-// router.put(
-//     "/:id/reassign",
-//     protect,
-//     authorizeRoles("admin"),
-//     reassignStudent
-// );
-
-// module.exports = router;
-
 const express = require("express");
 
 const {
@@ -60,6 +7,7 @@ const {
 
 const {
     createAssignment,
+    batchAllocate,
     getAssignments,
     reassignStudent,
     getDepartmentSummary,
@@ -71,6 +19,8 @@ const {
 const router = express.Router();
 
 router.post("/", createAssignment);
+router.post("/allocate", protect, authorizeRoles("admin"), createAssignment);
+router.post("/batch", protect, authorizeRoles("admin"), batchAllocate);
 router.get("/", getAssignments);
 router.get("/summary", getDepartmentSummary);
 
@@ -81,18 +31,18 @@ router.post(
     requestMentorAllocation
 );
 
-// FACULTY MENTOR REQUEST WORKFLOW
+// FACULTY & ADMIN MENTOR REQUEST WORKFLOW
 router.get(
     "/pending",
     protect,
-    authorizeRoles("faculty"),
+    authorizeRoles("faculty", "admin"),
     getPendingRequests
 );
 
 router.put(
     "/:id/approve",
     protect,
-    authorizeRoles("faculty"),
+    authorizeRoles("faculty", "admin"),
     approveMentorRequest
 );
 

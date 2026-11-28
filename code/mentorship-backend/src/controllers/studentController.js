@@ -1,31 +1,46 @@
-// // Student controller functions will go here.
-// exports.getStudents = async (req, res) => {
-//   res.json({ success: true, message: "Get students endpoint" });
-// };
-
 const Student = require("../models/Student");
 const Meeting = require("../models/Meeting");
+const User = require("../models/User");
 
 // CREATE STUDENT
 const createStudent = async (req, res) => {
     try {
-        const { user, rollNumber, department, semester, mentor } = req.body;
+        const { user, rollNumber, department, semester, focusArea, mentor } = req.body;
+
+        const existing = await Student.findOne({ $or: [{ user }, { rollNumber }] });
+        if (existing) {
+            return res.status(400).json({
+                success: false,
+                message: "Student profile or roll number already exists"
+            });
+        }
 
         const student = await Student.create({
             user,
             rollNumber,
             department,
             semester,
-            mentor
+            focusArea: focusArea || "",
+            mentor: mentor || null
         });
+
+        const populated = await Student.findById(student._id)
+            .populate("user", "-password")
+            .populate({ path: "mentor", populate: { path: "user", select: "-password" } });
 
         res.status(201).json({
             success: true,
             message: "Student created successfully",
-            data: student
+            data: populated
         });
 
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({
+                success: false,
+                message: "Student with this roll number already exists"
+            });
+        }
         res.status(500).json({
             success: false,
             message: error.message
@@ -36,9 +51,15 @@ const createStudent = async (req, res) => {
 // GET ALL STUDENTS
 const getStudents = async (req, res) => {
     try {
-        const students = await Student.find()
-            .populate("user")
-            .populate("mentor");
+        const filter = {};
+        if (req.query.department) filter.department = req.query.department;
+
+        const students = await Student.find(filter)
+            .populate("user", "-password")
+            .populate({
+                path: "mentor",
+                populate: { path: "user", select: "-password" }
+            });
 
         res.json({
             success: true,
@@ -54,18 +75,98 @@ const getStudents = async (req, res) => {
     }
 };
 
+// GET STUDENT BY ID
+const getStudentById = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const student = await Student.findOne({
+            $or: [{ _id: id }, { user: id }]
+        })
+            .populate("user", "-password")
+            .populate({
+                path: "mentor",
+                populate: { path: "user", select: "-password" }
+            });
+
+        if (!student) {
+            return res.status(404).json({
+                success: false,
+                message: "Student not found"
+            });
+        }
+
+        res.json({
+            success: true,
+            data: student
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// UPDATE STUDENT FOCUS AREA
+const updateStudentFocus = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { focusArea, semester, department } = req.body;
+
+        const student = await Student.findOne({
+            $or: [{ _id: id }, { user: id }]
+        });
+
+        if (!student) {
+            return res.status(404).json({
+                success: false,
+                message: "Student not found"
+            });
+        }
+
+        if (focusArea !== undefined) student.focusArea = focusArea;
+        if (semester !== undefined) student.semester = Number(semester);
+        if (department !== undefined) {
+            student.department = department;
+            await User.findByIdAndUpdate(student.user, { department });
+        }
+
+        await student.save();
+
+        const updated = await Student.findById(student._id)
+            .populate("user", "-password")
+            .populate({
+                path: "mentor",
+                populate: { path: "user", select: "-password" }
+            });
+
+        res.json({
+            success: true,
+            message: "Student focus area updated successfully",
+            data: updated
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 // GET ASSIGNED MENTOR FOR A STUDENT
 const getAssignedMentor = async (req, res) => {
     try {
         const { id } = req.params;
 
-        const student = await Student.findById(id)
-            .populate({
-                path: "mentor",
-                populate: {
-                    path: "user"
-                }
-            });
+        const student = await Student.findOne({
+            $or: [{ _id: id }, { user: id }]
+        }).populate({
+            path: "mentor",
+            populate: {
+                path: "user",
+                select: "-password"
+            }
+        });
 
         if (!student) {
             return res.status(404).json({
@@ -95,13 +196,41 @@ const getAssignedMentor = async (req, res) => {
     }
 };
 
+// GET ASSIGNED MENTOR FOR CURRENT AUTHENTICATED STUDENT
+const getMyMentor = async (req, res) => {
+    try {
+        const student = await Student.findOne({ user: req.user.id }).populate({
+            path: "mentor",
+            populate: { path: "user", select: "-password" }
+        });
+
+        if (!student || !student.mentor) {
+            return res.status(404).json({
+                success: false,
+                message: "No mentor assigned yet"
+            });
+        }
+
+        res.json({
+            success: true,
+            data: student.mentor
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 // GET MEETING HISTORY FOR A STUDENT
 const getStudentMeetings = async (req, res) => {
     try {
         const { id } = req.params;
 
-        // Check if student exists
-        const student = await Student.findById(id);
+        const student = await Student.findOne({
+            $or: [{ _id: id }, { user: id }]
+        });
 
         if (!student) {
             return res.status(404).json({
@@ -110,14 +239,21 @@ const getStudentMeetings = async (req, res) => {
             });
         }
 
-        // Find all meetings for this student
         const meetings = await Meeting.find({
-            student: id
+            student: student._id
         })
             .populate({
                 path: "mentor",
                 populate: {
-                    path: "user"
+                    path: "user",
+                    select: "-password"
+                }
+            })
+            .populate({
+                path: "student",
+                populate: {
+                    path: "user",
+                    select: "-password"
                 }
             })
             .sort({ date: -1 });
@@ -139,6 +275,9 @@ const getStudentMeetings = async (req, res) => {
 module.exports = {
     createStudent,
     getStudents,
+    getStudentById,
+    updateStudentFocus,
     getAssignedMentor,
+    getMyMentor,
     getStudentMeetings
 };

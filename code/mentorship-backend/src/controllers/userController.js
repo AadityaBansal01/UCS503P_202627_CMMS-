@@ -1,44 +1,38 @@
-// // User controller functions will go here.
-// exports.getUsers = async (req, res) => {
-//   res.json({ success: true, message: "Get users endpoint" });
-// };
-
 const User = require("../models/User");
+const Student = require("../models/Student");
+const Mentor = require("../models/Mentor");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
-// CREATE USER
-// const createUser = async (req, res) => {
-//     try {
-//         const { name, email, role, department } = req.body;
-
-//         const user = await User.create({
-//             name,
-//             email,
-//             role,
-//             department
-//         });
-
-//         res.status(201).json({
-//             success: true,
-//             message: "User created successfully",
-//             data: user
-//         });
-
-//     } catch (error) {
-//         res.status(500).json({
-//             success: false,
-//             message: error.message
-//         });
-//     }
-// };
 // CREATE / REGISTER USER
 const createUser = async (req, res) => {
     try {
         const { name, email, password, role, department } = req.body;
 
+        if (!name || !email || !password || !role || !department) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields (name, email, password, role, department) are required"
+            });
+        }
+
+        if (password.length < 6) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 6 characters long"
+            });
+        }
+
+        const normalizedRole = role.toLowerCase();
+        if (!["student", "faculty", "admin"].includes(normalizedRole)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid role. Must be student, faculty, or admin"
+            });
+        }
+
         // Check if user already exists
-        const existingUser = await User.findOne({ email });
+        const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
 
         if (existingUser) {
             return res.status(400).json({
@@ -51,18 +45,31 @@ const createUser = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const user = await User.create({
-            name,
-            email,
+            name: name.trim(),
+            email: email.toLowerCase().trim(),
             password: hashedPassword,
-            role,
-            department
+            role: normalizedRole,
+            department: department.trim()
         });
+
+        const token = jwt.sign(
+            {
+                id: user._id,
+                role: user.role,
+                department: user.department
+            },
+            process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026",
+            { expiresIn: "1d" }
+        );
 
         res.status(201).json({
             success: true,
             message: "User registered successfully",
+            userId: user._id,
+            token,
             data: {
                 id: user._id,
+                _id: user._id,
                 name: user.name,
                 email: user.email,
                 role: user.role,
@@ -71,6 +78,12 @@ const createUser = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({
+                success: false,
+                message: "User with this email already exists"
+            });
+        }
         res.status(500).json({
             success: false,
             message: error.message
@@ -83,8 +96,15 @@ const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
 
+        if (!email || !password) {
+            return res.status(400).json({
+                success: false,
+                message: "Email and password are required"
+            });
+        }
+
         // Find user by email
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: email.toLowerCase().trim() });
 
         if (!user) {
             return res.status(401).json({
@@ -94,10 +114,7 @@ const loginUser = async (req, res) => {
         }
 
         // Compare password
-        const isPasswordCorrect = await bcrypt.compare(
-            password,
-            user.password
-        );
+        const isPasswordCorrect = await bcrypt.compare(password, user.password);
 
         if (!isPasswordCorrect) {
             return res.status(401).json({
@@ -110,9 +127,10 @@ const loginUser = async (req, res) => {
         const token = jwt.sign(
             {
                 id: user._id,
-                role: user.role
+                role: user.role,
+                department: user.department
             },
-            process.env.JWT_SECRET,
+            process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026",
             {
                 expiresIn: "1d"
             }
@@ -124,6 +142,7 @@ const loginUser = async (req, res) => {
             token,
             user: {
                 id: user._id,
+                _id: user._id,
                 name: user.name,
                 email: user.email,
                 role: user.role,
@@ -139,11 +158,56 @@ const loginUser = async (req, res) => {
     }
 };
 
+// GET AUTHENTICATED USER PROFILE
+const getUserProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id).select("-password");
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        let profile = null;
+        if (user.role === "student") {
+            profile = await Student.findOne({ user: user._id }).populate({
+                path: "mentor",
+                populate: { path: "user", select: "-password" }
+            });
+        } else if (user.role === "faculty") {
+            profile = await Mentor.findOne({ user: user._id });
+        }
+
+        res.json({
+            success: true,
+            data: {
+                id: user._id,
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                department: user.department,
+                profile
+            }
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
 
 // GET ALL USERS
 const getUsers = async (req, res) => {
     try {
-        const users = await User.find();
+        const filter = {};
+        if (req.query.role) filter.role = req.query.role.toLowerCase();
+        if (req.query.department) filter.department = req.query.department;
+
+        const users = await User.find(filter).select("-password").sort({ createdAt: -1 });
 
         res.json({
             success: true,
@@ -159,9 +223,9 @@ const getUsers = async (req, res) => {
     }
 };
 
-
 module.exports = {
     createUser,
     getUsers,
-    loginUser
+    loginUser,
+    getUserProfile
 };

@@ -10,29 +10,41 @@ export default function BookMeeting() {
   const { user } = useAuth();
   const [mentors, setMentors] = useState([]);
   const [student, setStudent] = useState(null);
-  const [form, setForm] = useState({ mentor: "", date: "", agenda: "" });
+  const [form, setForm] = useState({ mentor: "", date: "", agenda: "", mode: "IN_PERSON", slotId: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const load = async () => {
+    const [studentsResponse, mentorsResponse] = await Promise.all([getStudents(), getMentors()]);
+    const foundStudent = getPayload(studentsResponse).find((item) => entityId(item.user) === user.id);
+    const mentorList = getPayload(mentorsResponse);
+    setStudent(foundStudent || null);
+    setMentors(mentorList);
+    setForm((prev) => ({
+      ...prev,
+      mentor: prev.mentor || entityId(foundStudent?.mentor) || mentorList[0]?._id || ""
+    }));
+  };
+
   useEffect(() => {
-    const load = async () => {
-      try {
-        const [studentsResponse, mentorsResponse] = await Promise.all([getStudents(), getMentors()]);
-        const foundStudent = getPayload(studentsResponse).find((item) => entityId(item.user) === user.id);
-        const mentorList = getPayload(mentorsResponse);
-        setStudent(foundStudent || null);
-        setMentors(mentorList);
-        setForm((prev) => ({ ...prev, mentor: entityId(foundStudent?.mentor) || mentorList[0]?._id || "" }));
-      } catch (err) {
-        setError(getErrorMessage(err));
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    load()
+      .catch((err) => setError(getErrorMessage(err)))
+      .finally(() => setLoading(false));
   }, [user.id]);
+
+  const selectedMentor = mentors.find((m) => m._id === form.mentor);
+  const availableSlots = (selectedMentor?.slots || []).filter((s) => s.status === "AVAILABLE");
+
+  const handleSelectSlot = (slot) => {
+    const isoLocal = `${slot.date}T${slot.startTime || "10:00"}`;
+    setForm((prev) => ({
+      ...prev,
+      date: isoLocal,
+      slotId: slot._id
+    }));
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -44,9 +56,18 @@ export default function BookMeeting() {
     }
     setSaving(true);
     try {
-      await bookMeeting({ mentor: form.mentor, student: student._id, date: new Date(form.date).toISOString(), agenda: form.agenda, status: "scheduled" });
-      setSuccess("Meeting booked successfully.");
-      setForm({ mentor: form.mentor, date: "", agenda: "" });
+      await bookMeeting({
+        mentor: form.mentor,
+        student: student._id,
+        date: new Date(form.date).toISOString(),
+        agenda: form.agenda,
+        mode: form.mode,
+        slotId: form.slotId || undefined,
+        status: "scheduled"
+      });
+      setSuccess("Meeting booked successfully (atomic concurrency lock verified).");
+      setForm({ mentor: form.mentor, date: "", agenda: "", mode: "IN_PERSON", slotId: "" });
+      await load();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -61,16 +82,74 @@ export default function BookMeeting() {
       <ErrorMessage message={error} />
       <SuccessMessage message={success} />
       {!student ? <EmptyState title="Student profile not found" message="Booking requires a Student document linked to your user account." /> : (
-        <form className="form panel-form" onSubmit={submit}>
-          <label>Mentor
-            <select value={form.mentor} onChange={(e) => setForm({ ...form, mentor: e.target.value })} required>
-              {mentors.map((mentor) => <option key={mentor._id} value={mentor._id}>{userName(mentor)} · {mentor.department || "Department not set"}</option>)}
-            </select>
-          </label>
-          <label>Date and Time<input type="datetime-local" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></label>
-          <label>Agenda<textarea value={form.agenda} onChange={(e) => setForm({ ...form, agenda: e.target.value })} rows="4" required /></label>
-          <button type="submit" className="button" disabled={saving || mentors.length === 0}>{saving ? "Booking..." : "Book Meeting"}</button>
-        </form>
+        <div className="split-grid">
+          <form className="form panel-form" onSubmit={submit}>
+            <label>Mentor
+              <select value={form.mentor} onChange={(e) => setForm({ ...form, mentor: e.target.value, slotId: "" })} required>
+                {mentors.map((mentor) => (
+                  <option key={mentor._id} value={mentor._id}>
+                    {userName(mentor)} · {mentor.department || "Department not set"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>Consultation Mode
+              <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
+                <option value="IN_PERSON">In-Person (Faculty Cabin)</option>
+                <option value="ONLINE">Online (Google Meet / Zoom)</option>
+              </select>
+            </label>
+            <label>Date and Time
+              <input
+                type="datetime-local"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value, slotId: "" })}
+                required
+              />
+            </label>
+            <label>Discussion Agenda
+              <textarea
+                placeholder="Describe the academic, research, or project topics you wish to discuss..."
+                value={form.agenda}
+                onChange={(e) => setForm({ ...form, agenda: e.target.value })}
+                rows="4"
+                required
+              />
+            </label>
+            <button type="submit" className="button" disabled={saving || mentors.length === 0}>
+              {saving ? "Booking..." : "Book Meeting"}
+            </button>
+          </form>
+
+          <div className="detail-card">
+            <h3>Mentor Availability</h3>
+            <p className="muted">
+              <strong>{userName(selectedMentor)}:</strong> {selectedMentor?.availability || "No general hours listed"}
+            </p>
+            <p className="muted">
+              <strong>Venue:</strong> {selectedMentor?.officeLocation || "CSED Block"}
+            </p>
+            {availableSlots.length > 0 && (
+              <div>
+                <p className="eyebrow" style={{ marginBottom: "10px" }}>Quick-Select Published Slots</p>
+                <div style={{ display: "grid", gap: "8px" }}>
+                  {availableSlots.map((slot) => (
+                    <button
+                      key={slot._id}
+                      type="button"
+                      className="button button-secondary button-small"
+                      style={{ justifyContent: "space-between" }}
+                      onClick={() => handleSelectSlot(slot)}
+                    >
+                      <span>{slot.date} · {slot.startTime} – {slot.endTime}</span>
+                      <span>{slot.venue || "Cabin"}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </section>
   );

@@ -2,7 +2,6 @@ const jwt = require("jsonwebtoken");
 
 const protect = (req, res, next) => {
     try {
-        // Get token from Authorization header
         const authHeader = req.headers.authorization;
 
         if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -12,18 +11,14 @@ const protect = (req, res, next) => {
             });
         }
 
-        // Extract token
         const token = authHeader.split(" ")[1];
 
-        // Verify token
         const decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET
+            process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026"
         );
 
-        // Store decoded user information in request
         req.user = decoded;
-
         next();
 
     } catch (error) {
@@ -34,10 +29,9 @@ const protect = (req, res, next) => {
     }
 };
 
-// CHECK USER ROLE
 const authorizeRoles = (...roles) => {
     return (req, res, next) => {
-        if (!roles.includes(req.user.role)) {
+        if (!req.user || !roles.includes(req.user.role)) {
             return res.status(403).json({
                 success: false,
                 message: "Access denied: insufficient permissions"

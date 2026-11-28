@@ -12,6 +12,7 @@ export default function AddNote() {
   const [studentMap, setStudentMap] = useState({});
   const [meetingId, setMeetingId] = useState("");
   const [content, setContent] = useState("");
+  const [actionItemsText, setActionItemsText] = useState("");
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,9 +55,14 @@ export default function AddNote() {
     setError("");
     setSuccess("");
     try {
-      await addNote({ meetingId, content });
-      setSuccess("Note created successfully.");
+      const actionItems = actionItemsText
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await addNote({ meetingId, content, actionItems, markCompleted: true });
+      setSuccess("Immutable session note & action items recorded successfully.");
       setContent("");
+      setActionItemsText("");
       await loadNotes(meetingId);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -66,7 +72,7 @@ export default function AddNote() {
   if (loading) return <Loading />;
   return (
     <section>
-      <div className="page-header"><div><p className="eyebrow">Faculty</p><h2>Add Note</h2></div></div>
+      <div className="page-header"><div><p className="eyebrow">Faculty</p><h2>Add Immutable Meeting Note</h2></div></div>
       <ErrorMessage message={error} />
       <SuccessMessage message={success} />
       {meetings.length === 0 ? <EmptyState title="No meetings found" message="Notes can be added after students book meetings." /> : (
@@ -77,12 +83,23 @@ export default function AddNote() {
                 {meetings.map((meeting) => <option key={meeting._id} value={meeting._id}>{formatDateTime(meeting.date)} · {userName(studentMap[entityId(meeting.student)] || meeting.student)}</option>)}
               </select>
             </label>
-            <label>Note<textarea rows="6" value={content} onChange={(e) => setContent(e.target.value)} required /></label>
-            <button type="submit" className="button">Add Note</button>
+            <label>Discussion Summary<textarea rows="5" placeholder="Record confidential mentorship summary..." value={content} onChange={(e) => setContent(e.target.value)} required /></label>
+            <label>Action Items (one per line)<textarea rows="3" placeholder="e.g. Complete DFD Level 2 diagram&#10;Submit SRS review draft" value={actionItemsText} onChange={(e) => setActionItemsText(e.target.value)} /></label>
+            <button type="submit" className="button">Record Immutable Note</button>
           </form>
           <div className="detail-card">
-            <h3>Existing Notes</h3>
-            {notes.length === 0 ? <p className="muted">No notes for this meeting.</p> : notes.map((note) => <div className="note-item" key={note._id}><p>{note.content}</p><span>{formatDateTime(note.createdAt)}</span></div>)}
+            <h3>Immutable Audit Trail</h3>
+            {notes.length === 0 ? <p className="muted">No notes for this meeting.</p> : notes.map((note) => (
+              <div className="note-item" key={note._id}>
+                <p>{note.content}</p>
+                {Array.isArray(note.actionItems) && note.actionItems.length > 0 && (
+                  <ul style={{ margin: "6px 0", paddingLeft: "18px", fontSize: "0.9rem" }}>
+                    {note.actionItems.map((item, i) => <li key={i}>{item}</li>)}
+                  </ul>
+                )}
+                <span>Locked at {formatDateTime(note.createdAt)} · Immutable Audit Record</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

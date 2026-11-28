@@ -1,7 +1,7 @@
 import axios from "axios";
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: import.meta.env.VITE_API_URL || "/api",
 });
 
 api.interceptors.request.use((config) => {
@@ -15,12 +15,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    if (error?.response?.status === 401 && window.location.pathname !== "/login") {
       localStorage.removeItem("mentorshipToken");
       localStorage.removeItem("mentorshipUser");
-      if (window.location.pathname !== "/login") {
-        window.location.replace("/login");
-      }
+      window.location.replace("/login");
     }
     return Promise.reject(error);
   },
@@ -32,17 +30,18 @@ export const getErrorMessage = (error) => {
   const status = error?.response?.status;
   const message = error?.response?.data?.message || error?.message;
 
-  if (status === 401) return "Session expired. Please login again.";
-  if (status === 403) return "Access denied: insufficient permissions.";
+  if (status === 401) return message || "Session expired or invalid credentials.";
+  if (status === 403) return message || "Access denied: insufficient permissions.";
   if (status === 404) return message || "Requested data was not found.";
   if (status === 409) return message || "Conflict: this operation cannot be completed.";
-  if (status >= 500) return "Server error. Please try again later.";
+  if (status >= 500) return message || "Server error. Please try again later.";
   if (status >= 400) return message || "Request failed. Please check the entered details.";
   return message || "Network error. Please make sure the backend is running.";
 };
 
 export const loginUser = (credentials) => api.post("/users/login", credentials);
 export const registerUser = (user) => api.post("/users", user);
+export const getUserProfile = () => api.get("/users/profile");
 export const createStudent = (student) => api.post("/students", student);
 export const createMentor = (mentor) => api.post("/mentors", mentor);
 
@@ -56,19 +55,33 @@ export const getNotes = () => api.get("/notes");
 
 export const getAssignedMentor = (studentId) => api.get(`/students/${studentId}/mentor`);
 export const getStudentMeetings = (studentId) => api.get(`/students/${studentId}/meetings`);
+export const updateStudentFocus = (studentId, payload) => api.put(`/students/${studentId}/focus`, payload);
 export const getMentorMentees = (mentorId) => api.get(`/mentors/${mentorId}/mentees`);
+export const getMentorFeedback = (mentorId) => api.get(`/feedback/mentor/${mentorId}`);
 
 export const requestMentorAllocation = (payload) => api.post("/assignments/request", payload);
+export const getPendingRequests = () => api.get("/assignments/pending");
+export const approveMentorRequest = (assignmentId, payload = {}) =>
+  api.put(`/assignments/${assignmentId}/approve`, payload);
+export const batchAllocate = () => api.post("/assignments/batch");
+export const createAssignment = (payload) => api.post("/assignments", payload);
+
 export const bookMeeting = (payload) => api.post("/meetings", payload);
-export const updateAvailability = (mentorId, availability) =>
-  api.put(`/mentors/${mentorId}/availability`, { availability });
+export const updateAvailability = (mentorId, payload) =>
+  typeof payload === "string"
+    ? api.put(`/mentors/${mentorId}/availability`, { availability: payload })
+    : api.put(`/mentors/${mentorId}/availability`, payload);
 export const addNote = (payload) => api.post("/notes", payload);
 export const getMeetingNotes = (meetingId) => api.get(`/notes/meeting/${meetingId}`);
 export const getDepartmentSummary = () => api.get("/assignments/summary");
-export const reassignStudent = (assignmentId, facultyId) =>
-  api.put(`/assignments/${assignmentId}/reassign`, { facultyId });
-export const cancelMeeting = (meetingId) => api.put(`/meetings/${meetingId}/cancel`);
-export const updateMeetingNotes = (meetingId, notes) => api.put(`/meetings/${meetingId}/notes`, { notes });
+export const reassignStudent = (assignmentId, facultyId, reason = "") =>
+  api.put(`/assignments/${assignmentId}/reassign`, { facultyId, reason });
+export const cancelMeeting = (meetingId, payload = {}) => api.put(`/meetings/${meetingId}/cancel`, payload);
+export const updateMeetingStatus = (meetingId, status) => api.put(`/meetings/${meetingId}/status`, { status });
+export const updateMeetingNotes = (meetingId, notes, extra = {}) =>
+  api.put(`/meetings/${meetingId}/notes`, { notes, ...extra });
+export const submitFeedback = (payload) => api.post("/feedback", payload);
+export const seedDemoData = (force = false) => api.post("/seed", { force });
 
 export const entityId = (value) => {
   if (!value) return "";

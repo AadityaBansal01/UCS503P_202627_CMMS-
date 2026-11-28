@@ -4,7 +4,19 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
-import { cancelMeeting, entityId, formatDateTime, getErrorMessage, getMeetings, getMentors, getPayload, getStudents, updateMeetingNotes, userName } from "../../services/api";
+import {
+  cancelMeeting,
+  entityId,
+  formatDateTime,
+  getErrorMessage,
+  getMeetings,
+  getMentors,
+  getPayload,
+  getStudents,
+  updateMeetingNotes,
+  updateMeetingStatus,
+  userName
+} from "../../services/api";
 
 export default function FacultyMeetings() {
   const { user } = useAuth();
@@ -32,12 +44,24 @@ export default function FacultyMeetings() {
     load().catch((err) => setError(getErrorMessage(err))).finally(() => setLoading(false));
   }, [user.id]);
 
-  const saveNotes = async (meetingId) => {
+  const saveNotes = async (meetingId, markCompleted = false) => {
     setError("");
     setSuccess("");
     try {
-      await updateMeetingNotes(meetingId, noteDrafts[meetingId] || "");
-      setSuccess("Meeting notes updated successfully.");
+      await updateMeetingNotes(meetingId, noteDrafts[meetingId] || "", { markCompleted });
+      setSuccess(markCompleted ? "Meeting marked completed and notes saved." : "Meeting notes updated successfully.");
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const markStatus = async (meetingId, status) => {
+    setError("");
+    setSuccess("");
+    try {
+      await updateMeetingStatus(meetingId, status);
+      setSuccess(`Meeting marked as ${status}.`);
       await load();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -68,11 +92,21 @@ export default function FacultyMeetings() {
             <article className="meeting-card" key={meeting._id}>
               <div><strong>{formatDateTime(meeting.date)}</strong><span className={`status ${meeting.status}`}>{meeting.status}</span></div>
               <p><b>Student:</b> {userName(studentMap[entityId(meeting.student)] || meeting.student)}</p>
-              <p><b>Agenda:</b> {meeting.agenda || "N/A"}</p>
+              <p><b>Agenda:</b> {meeting.agenda || "N/A"} · <b>Mode:</b> {meeting.mode || "IN_PERSON"}</p>
               <label>Notes<textarea rows="3" value={noteDrafts[meeting._id] || ""} onChange={(e) => setNoteDrafts({ ...noteDrafts, [meeting._id]: e.target.value })} /></label>
               <div className="button-row">
-                <button type="button" className="button button-secondary" onClick={() => saveNotes(meeting._id)}>Update Notes</button>
-                {meeting.status !== "cancelled" && <button type="button" className="button button-danger" onClick={() => cancel(meeting._id)}>Cancel Meeting</button>}
+                <button type="button" className="button button-secondary" onClick={() => saveNotes(meeting._id, false)}>Update Notes</button>
+                {meeting.status === "scheduled" && (
+                  <button type="button" className="button" onClick={() => saveNotes(meeting._id, true)}>
+                    Complete & Lock Notes
+                  </button>
+                )}
+                {meeting.status !== "cancelled" && (
+                  <button type="button" className="button button-danger" onClick={() => cancel(meeting._id)}>Cancel Meeting</button>
+                )}
+                {meeting.status === "cancelled" && (
+                  <button type="button" className="button button-secondary" onClick={() => markStatus(meeting._id, "scheduled")}>Re-open Slot</button>
+                )}
               </div>
             </article>
           ))}

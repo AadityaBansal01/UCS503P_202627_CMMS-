@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import EmptyState from "../../components/EmptyState";
 import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
@@ -29,9 +30,26 @@ export default function MyMentor() {
   }, [user.id]);
 
   if (state.loading) return <Loading />;
+
+  const expertiseText = Array.isArray(state.mentor?.expertise)
+    ? state.mentor.expertise.length > 0
+      ? state.mentor.expertise.join(", ")
+      : "Not specified"
+    : state.mentor?.expertise || "Not specified";
+
   return (
     <section>
-      <div className="page-header"><div><p className="eyebrow">Student</p><h2>My Mentor</h2></div></div>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Student</p>
+          <h2>My Mentor</h2>
+        </div>
+        {state.mentor && (
+          <Link className="button" to="/student/book-meeting">
+            Book Consultation Slot
+          </Link>
+        )}
+      </div>
       <ErrorMessage message={state.error} />
       {!state.mentor ? (
         <EmptyState title="No mentor assigned yet." message="You can submit a mentor allocation request from the Request Mentor page." />
@@ -39,9 +57,11 @@ export default function MyMentor() {
         <div className="detail-card">
           <h3>{userName(state.mentor)}</h3>
           <dl>
+            <div><dt>Designation</dt><dd>{state.mentor.designation || "Faculty Advisor"}</dd></div>
             <div><dt>Department</dt><dd>{state.mentor.department || state.mentor.user?.department || "Not available"}</dd></div>
-            <div><dt>Expertise</dt><dd>{state.mentor.expertise || "Not available"}</dd></div>
-            <div><dt>Availability</dt><dd>{state.mentor.availability || "Not available"}</dd></div>
+            <div><dt>Office / Cabin</dt><dd>{state.mentor.officeLocation || "CSED Block"}</dd></div>
+            <div><dt>Expertise</dt><dd>{expertiseText}</dd></div>
+            <div><dt>Office Hours</dt><dd>{state.mentor.availability || "Not available"}</dd></div>
             <div><dt>Email</dt><dd>{state.mentor.user?.email || "Not available"}</dd></div>
           </dl>
         </div>
@@ -49,4 +69,3 @@ export default function MyMentor() {
     </section>
   );
 }
-

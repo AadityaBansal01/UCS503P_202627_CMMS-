@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 
 const feedbackSchema = new mongoose.Schema(
   {
-    meeting: { type: mongoose.Schema.Types.ObjectId, ref: "Meeting", required: true },
+    meeting: { type: mongoose.Schema.Types.ObjectId, ref: "Meeting", required: true, unique: true },
     student: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
     rating: { type: Number, required: true, min: 1, max: 5 },
-    comment: { type: String, trim: true }
+    comment: { type: String, trim: true, default: "" }
   },
   { timestamps: true }
 );

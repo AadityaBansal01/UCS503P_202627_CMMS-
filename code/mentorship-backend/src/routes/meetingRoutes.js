@@ -1,30 +1,27 @@
-// const express = require("express");
-// const { getMeetings } = require("../controllers/meetingController");
-
-// const router = express.Router();
-
-// router.get("/", getMeetings);
-
-// module.exports = router;
-
 const express = require("express");
-
-// const {
-//     createMeeting,
-//     getMeetings
-// } = require("../controllers/meetingController");
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const {
     createMeeting,
     getMeetings,
+    getMeetingById,
     updateMeetingNotes,
+    updateMeetingStatus,
     cancelMeeting
 } = require("../controllers/meetingController");
+const { createNote } = require("../controllers/noteController");
+const { createFeedback } = require("../controllers/feedbackController");
 
 const router = express.Router();
 
 router.post("/", createMeeting);
+router.post("/book", createMeeting);
 router.get("/", getMeetings);
+router.get("/history", protect, getMeetings);
+router.get("/:id", getMeetingById);
 router.put("/:id/notes", updateMeetingNotes);
+router.post("/:id/notes", protect, authorizeRoles("faculty", "admin"), createNote);
+router.post("/:id/feedback", createFeedback);
+router.put("/:id/status", updateMeetingStatus);
 router.put("/:id/cancel", cancelMeeting);
 
 module.exports = router;

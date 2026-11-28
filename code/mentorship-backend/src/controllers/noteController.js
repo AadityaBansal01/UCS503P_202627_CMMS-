@@ -1,12 +1,20 @@
 const Note = require("../models/Note");
 const Meeting = require("../models/Meeting");
 
-// CREATE NOTE
+// CREATE NOTE (Immutable post-meeting audit trail)
 const createNote = async (req, res) => {
     try {
-        const { meetingId, content } = req.body;
+        const meetingId = req.body.meetingId || req.params.id;
+        const content = req.body.content || req.body.summary || req.body.notes;
+        const { actionItems, markCompleted } = req.body;
 
-        // Check if meeting exists
+        if (!meetingId || !content) {
+            return res.status(400).json({
+                success: false,
+                message: "meetingId and note content are required"
+            });
+        }
+
         const meeting = await Meeting.findById(meetingId);
 
         if (!meeting) {
@@ -16,10 +24,29 @@ const createNote = async (req, res) => {
             });
         }
 
+        const parsedActionItems = Array.isArray(actionItems)
+            ? actionItems
+            : typeof actionItems === "string" && actionItems.trim()
+            ? actionItems.split("\n").map((s) => s.trim()).filter(Boolean)
+            : [];
+
         const note = await Note.create({
             meetingId,
-            content
+            mentorId: req.user?.id,
+            content: content.trim(),
+            actionItems: parsedActionItems,
+            isImmutable: true
         });
+
+        // Also update the summary notes on the meeting document and optionally mark completed
+        meeting.notes = content.trim();
+        if (parsedActionItems.length > 0) {
+            meeting.actionItems = parsedActionItems;
+        }
+        if (markCompleted !== false && meeting.status === "scheduled") {
+            meeting.status = "completed";
+        }
+        await meeting.save();
 
         res.status(201).json({
             success: true,
@@ -61,7 +88,6 @@ const getMeetingNotes = async (req, res) => {
     try {
         const { meetingId } = req.params;
 
-        // Check if meeting exists
         const meeting = await Meeting.findById(meetingId);
 
         if (!meeting) {

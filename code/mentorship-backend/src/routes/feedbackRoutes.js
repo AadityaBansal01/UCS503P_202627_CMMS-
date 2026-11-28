@@ -1,22 +1,15 @@
-// const express = require("express");
-// const { getFeedback } = require("../controllers/feedbackController");
-
-// const router = express.Router();
-
-// router.get("/", getFeedback);
-
-// module.exports = router;
-
 const express = require("express");
 
 const {
     createFeedback,
-    getFeedback
+    getFeedback,
+    getMentorFeedback
 } = require("../controllers/feedbackController");
 
 const router = express.Router();
 
 router.post("/", createFeedback);
 router.get("/", getFeedback);
+router.get("/mentor/:id", getMentorFeedback);
 
 module.exports = router;

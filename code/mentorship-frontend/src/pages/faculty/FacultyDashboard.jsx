@@ -5,43 +5,94 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import StatCard from "../../components/StatCard";
 import { useAuth } from "../../context/AuthContext";
-import { entityId, getErrorMessage, getMentorMentees, getMentors, getPayload } from "../../services/api";
+import {
+  entityId,
+  getErrorMessage,
+  getMentorFeedback,
+  getMentorMentees,
+  getMentors,
+  getPayload,
+  getPendingRequests
+} from "../../services/api";
 
 export default function FacultyDashboard() {
   const { user } = useAuth();
-  const [state, setState] = useState({ loading: true, error: "", mentor: null, mentees: [] });
+  const [state, setState] = useState({
+    loading: true,
+    error: "",
+    mentor: null,
+    mentees: [],
+    pendingCount: 0,
+    avgRating: 0
+  });
 
   useEffect(() => {
     const load = async () => {
       try {
         const mentor = getPayload(await getMentors()).find((item) => entityId(item.user) === user.id);
         const mentees = mentor?._id ? getPayload(await getMentorMentees(mentor._id)) : [];
-        setState({ loading: false, error: "", mentor, mentees });
+        let pendingCount = 0;
+        let avgRating = 0;
+        try {
+          const pending = getPayload(await getPendingRequests());
+          pendingCount = pending.length;
+        } catch {
+          pendingCount = 0;
+        }
+        if (mentor?._id) {
+          try {
+            const fbRes = await getMentorFeedback(mentor._id);
+            avgRating = fbRes.data?.averageRating || 0;
+          } catch {
+            avgRating = 0;
+          }
+        }
+        setState({ loading: false, error: "", mentor, mentees, pendingCount, avgRating });
       } catch (err) {
-        setState({ loading: false, error: getErrorMessage(err), mentor: null, mentees: [] });
+        setState({ loading: false, error: getErrorMessage(err), mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
       }
     };
     load();
   }, [user.id]);
 
   if (state.loading) return <Loading />;
+
+  const expertiseDisplay = Array.isArray(state.mentor?.expertise)
+    ? state.mentor.expertise.length > 0
+      ? state.mentor.expertise.join(", ")
+      : "Not set"
+    : state.mentor?.expertise || "Not set";
+
   return (
     <section>
-      <div className="page-header"><div><p className="eyebrow">Faculty Dashboard</p><h2>Welcome, {user.name}</h2><p className="muted">{user.department || "Department not set"}</p></div></div>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Faculty Dashboard</p>
+          <h2>Welcome, {user.name}</h2>
+          <p className="muted">
+            {state.mentor?.designation || "Faculty Advisor"} · {user.department || "Department not set"} · {state.mentor?.officeLocation || "CSED Block"}
+          </p>
+        </div>
+      </div>
       <ErrorMessage message={state.error} />
       {!state.mentor && <EmptyState title="Mentor profile not found" message="Your faculty user account exists, but no Mentor document is linked yet." />}
       <div className="stats-grid">
-        <StatCard label="Mentees" value={state.mentees.length} tone="green" />
-        <StatCard label="Availability" value={state.mentor?.availability || "Not set"} tone="blue" />
-        <StatCard label="Expertise" value={state.mentor?.expertise || "Not set"} tone="gold" />
+        <StatCard label="Assigned Mentees" value={`${state.mentees.length} / ${state.mentor?.maxCapacity || 15}`} tone="green" />
+        <StatCard label="Pending Requests" value={state.pendingCount} tone="gold" />
+        <StatCard label="Avg Session Rating" value={state.avgRating ? `${state.avgRating} ★` : "N/A"} tone="blue" />
+      </div>
+      <div className="detail-card" style={{ marginBottom: "22px" }}>
+        <dl>
+          <div><dt>Office Hours</dt><dd>{state.mentor?.availability || "Not set"}</dd></div>
+          <div><dt>Expertise</dt><dd>{expertiseDisplay}</dd></div>
+        </dl>
       </div>
       <div className="action-grid">
-        <Link className="action-card" to="/faculty/mentees"><strong>My Mentees</strong><span>View assigned students.</span></Link>
-        <Link className="action-card" to="/faculty/availability"><strong>Update Availability</strong><span>Change mentor availability.</span></Link>
-        <Link className="action-card" to="/faculty/meetings"><strong>Meetings</strong><span>Review scheduled meetings.</span></Link>
-        <Link className="action-card" to="/faculty/add-note"><strong>Add Note</strong><span>Create and view meeting notes.</span></Link>
+        <Link className="action-card" to="/faculty/mentees"><strong>My Mentees & Requests</strong><span>View advisees and approve pending allocation requests.</span></Link>
+        <Link className="action-card" to="/faculty/availability"><strong>Update Availability</strong><span>Publish office hours, slots, and expertise.</span></Link>
+        <Link className="action-card" to="/faculty/meetings"><strong>Meetings</strong><span>Review, complete, or cancel scheduled appointments.</span></Link>
+        <Link className="action-card" to="/faculty/add-note"><strong>Add Session Note</strong><span>Record immutable post-meeting notes & action items.</span></Link>
       </div>
     </section>
   );
 }
-

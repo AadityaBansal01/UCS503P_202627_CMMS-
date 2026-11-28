@@ -1,27 +1,51 @@
-// // Mentor controller functions will go here.
-// exports.getMentors = async (req, res) => {
-//   res.json({ success: true, message: "Get mentors endpoint" });
-// };
-
 const Mentor = require("../models/Mentor");
 const Student = require("../models/Student");
 
 // CREATE MENTOR
 const createMentor = async (req, res) => {
     try {
-        const { user, department, expertise, availability } = req.body;
+        const {
+            user,
+            department,
+            designation,
+            officeLocation,
+            maxCapacity,
+            expertise,
+            availability,
+            slots
+        } = req.body;
+
+        const existing = await Mentor.findOne({ user });
+        if (existing) {
+            return res.status(400).json({
+                success: false,
+                message: "Mentor profile already exists for this user"
+            });
+        }
+
+        const parsedExpertise = Array.isArray(expertise)
+            ? expertise
+            : typeof expertise === "string" && expertise.trim()
+            ? expertise.split(",").map((s) => s.trim()).filter(Boolean)
+            : [];
 
         const mentor = await Mentor.create({
             user,
             department,
-            expertise,
-            availability
+            designation: designation || "Associate Professor",
+            officeLocation: officeLocation || "CSED Block",
+            maxCapacity: maxCapacity ? Number(maxCapacity) : 15,
+            expertise: parsedExpertise,
+            availability: availability || "Mon–Fri, 10:00 AM – 4:00 PM",
+            slots: Array.isArray(slots) ? slots : []
         });
+
+        const populated = await Mentor.findById(mentor._id).populate("user", "-password");
 
         res.status(201).json({
             success: true,
             message: "Mentor created successfully",
-            data: mentor
+            data: populated
         });
 
     } catch (error) {
@@ -35,14 +59,62 @@ const createMentor = async (req, res) => {
 // GET ALL MENTORS
 const getMentors = async (req, res) => {
     try {
-        const mentors = await Mentor.find().populate("user");
+        const filter = {};
+        if (req.query.department) filter.department = req.query.department;
+
+        const mentors = await Mentor.find(filter).populate("user", "-password");
+
+        // Sync currentMenteeCount with actual Student documents
+        const enriched = await Promise.all(
+            mentors.map(async (m) => {
+                const count = await Student.countDocuments({ mentor: m._id });
+                if (m.currentMenteeCount !== count) {
+                    m.currentMenteeCount = count;
+                    await m.save();
+                }
+                return m;
+            })
+        );
 
         res.json({
             success: true,
-            count: mentors.length,
-            data: mentors
+            count: enriched.length,
+            data: enriched
         });
 
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// GET MENTOR BY ID
+const getMentorById = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const mentor = await Mentor.findOne({
+            $or: [{ _id: id }, { user: id }]
+        }).populate("user", "-password");
+
+        if (!mentor) {
+            return res.status(404).json({
+                success: false,
+                message: "Mentor not found"
+            });
+        }
+
+        const count = await Student.countDocuments({ mentor: mentor._id });
+        if (mentor.currentMenteeCount !== count) {
+            mentor.currentMenteeCount = count;
+            await mentor.save();
+        }
+
+        res.json({
+            success: true,
+            data: mentor
+        });
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -56,8 +128,9 @@ const getMentees = async (req, res) => {
     try {
         const { id } = req.params;
 
-        // Check if mentor exists
-        const mentor = await Mentor.findById(id);
+        const mentor = await Mentor.findOne({
+            $or: [{ _id: id }, { user: id }]
+        });
 
         if (!mentor) {
             return res.status(404).json({
@@ -66,10 +139,9 @@ const getMentees = async (req, res) => {
             });
         }
 
-        // Find all students assigned to this mentor
         const students = await Student.find({
-            mentor: id
-        }).populate("user");
+            mentor: mentor._id
+        }).populate("user", "-password");
 
         res.json({
             success: true,
@@ -85,26 +157,55 @@ const getMentees = async (req, res) => {
     }
 };
 
-// UPDATE MENTOR AVAILABILITY
-const updateAvailability = async (req, res) => {
+// GET MENTEES FOR CURRENT AUTHENTICATED FACULTY
+const getMyMentees = async (req, res) => {
     try {
-        const { id } = req.params;
-        const { availability } = req.body;
-
-        // Check if availability was provided
-        if (!availability) {
-            return res.status(400).json({
+        const mentor = await Mentor.findOne({ user: req.user.id });
+        if (!mentor) {
+            return res.status(404).json({
                 success: false,
-                message: "Availability is required"
+                message: "Mentor profile not found"
             });
         }
 
-        // Update mentor availability
-        const mentor = await Mentor.findByIdAndUpdate(
-            id,
-            { availability },
-            { new: true }
-        ).populate("user");
+        const students = await Student.find({ mentor: mentor._id }).populate("user", "-password");
+
+        res.json({
+            success: true,
+            count: students.length,
+            data: students
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// UPDATE MENTOR AVAILABILITY & PROFILE
+const updateAvailability = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const {
+            availability,
+            expertise,
+            officeLocation,
+            designation,
+            maxCapacity,
+            slots
+        } = req.body;
+
+        if (!availability && !slots && expertise === undefined && !officeLocation && !maxCapacity) {
+            return res.status(400).json({
+                success: false,
+                message: "Availability or profile update fields are required"
+            });
+        }
+
+        const mentor = await Mentor.findOne({
+            $or: [{ _id: id }, { user: id }]
+        });
 
         if (!mentor) {
             return res.status(404).json({
@@ -112,6 +213,24 @@ const updateAvailability = async (req, res) => {
                 message: "Mentor not found"
             });
         }
+
+        if (availability !== undefined) mentor.availability = availability;
+        if (officeLocation !== undefined) mentor.officeLocation = officeLocation;
+        if (designation !== undefined) mentor.designation = designation;
+        if (maxCapacity !== undefined) mentor.maxCapacity = Number(maxCapacity);
+        if (expertise !== undefined) {
+            mentor.expertise = Array.isArray(expertise)
+                ? expertise
+                : typeof expertise === "string"
+                ? expertise.split(",").map((s) => s.trim()).filter(Boolean)
+                : mentor.expertise;
+        }
+        if (Array.isArray(slots)) {
+            mentor.slots = slots;
+        }
+
+        await mentor.save();
+        await mentor.populate("user", "-password");
 
         res.json({
             success: true,
@@ -127,9 +246,44 @@ const updateAvailability = async (req, res) => {
     }
 };
 
+// GET MENTOR AVAILABILITY SLOTS
+const getMentorAvailability = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const mentor = await Mentor.findOne({
+            $or: [{ _id: id }, { user: id }]
+        }).populate("user", "-password");
+
+        if (!mentor) {
+            return res.status(404).json({
+                success: false,
+                message: "Mentor not found"
+            });
+        }
+
+        res.json({
+            success: true,
+            data: {
+                mentorId: mentor._id,
+                availability: mentor.availability,
+                officeLocation: mentor.officeLocation,
+                slots: mentor.slots || []
+            }
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 module.exports = {
     createMentor,
     getMentors,
+    getMentorById,
     getMentees,
-    updateAvailability
+    getMyMentees,
+    updateAvailability,
+    getMentorAvailability
 };

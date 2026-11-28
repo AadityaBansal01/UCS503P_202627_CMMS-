@@ -28,25 +28,54 @@ export default function Login() {
     }
   };
 
+  const quickLogin = async (email, password = "password123") => {
+    setForm({ email, password });
+    setError("");
+    setLoading(true);
+    try {
+      const user = await login({ email, password });
+      navigate(roleHome[user.role] || "/login", { replace: true });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <section className="auth-page">
       <div className="auth-panel">
-        <p className="eyebrow">Mentorship Portal</p>
-        <h1>Login</h1>
-        <p className="muted">Access dashboards for students, faculty, and administrators.</p>
+        <p className="eyebrow">Thapar Institute of Engineering & Technology · UCS503P</p>
+        <h1>CMMS Login</h1>
+        <p className="muted">Access role-based mentorship dashboards for students, faculty mentors, and department admins.</p>
         <ErrorMessage message={error} />
         <form onSubmit={handleSubmit} className="form">
-          <label>Email
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <label>Institutional Email
+            <input type="email" placeholder="name@thapar.edu" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
           </label>
           <label>Password
-            <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+            <input type="password" placeholder="••••••••" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
           </label>
           <button type="submit" className="button" disabled={loading}>{loading ? "Logging in..." : "Login"}</button>
         </form>
+
+        <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--line)" }}>
+          <p className="eyebrow" style={{ marginBottom: "8px" }}>Quick Demo Access (1-Click Login)</p>
+          <div className="button-row">
+            <button type="button" className="button button-secondary button-small" onClick={() => quickLogin("abansal_be24@thapar.edu")} disabled={loading}>
+              Student (Aaditya)
+            </button>
+            <button type="button" className="button button-secondary button-small" onClick={() => quickLogin("jasif@thapar.edu")} disabled={loading}>
+              Faculty (Prof. Jeelani)
+            </button>
+            <button type="button" className="button button-secondary button-small" onClick={() => quickLogin("admin@thapar.edu")} disabled={loading}>
+              Dept Admin (HOD)
+            </button>
+          </div>
+        </div>
+
         <p className="auth-link">Don't have an account? <Link to="/register">Register</Link></p>
       </div>
     </section>
   );
 }
-
