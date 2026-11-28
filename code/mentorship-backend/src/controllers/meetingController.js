@@ -1,3 +1,4 @@
+const jwt = require("jsonwebtoken");
 const Meeting = require("../models/Meeting");
 const Mentor = require("../models/Mentor");
 const Student = require("../models/Student");
@@ -5,6 +6,36 @@ const Note = require("../models/Note");
 
 // Per-mentor+slot in-memory mutex to serialize burst concurrent requests before MongoDB unique index check
 const activeLocks = new Set();
+
+// Helper: release a booked slot on the Mentor document when a meeting is cancelled
+const releaseMentorSlot = async (meeting) => {
+    try {
+        if (!meeting || !meeting.mentor) return;
+        const mentorId = meeting.mentor._id || meeting.mentor;
+        const mentor = await Mentor.findById(mentorId);
+        if (!mentor || !Array.isArray(mentor.slots) || mentor.slots.length === 0) return;
+
+        let changed = false;
+        const meetingDateISO = new Date(meeting.date).toISOString();
+        const meetingYMD = meetingDateISO.slice(0, 10);
+        const meetingHM = meetingDateISO.slice(11, 16);
+
+        for (const slot of mentor.slots) {
+            const matchById = meeting.slotId && String(slot._id) === String(meeting.slotId);
+            const matchByTime = slot.date === meetingYMD && slot.startTime === meetingHM;
+            if ((matchById || matchByTime) && slot.status === "BOOKED") {
+                slot.status = "AVAILABLE";
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            await mentor.save();
+        }
+    } catch (err) {
+        console.warn("Slot release warning:", err.message);
+    }
+};
 
 // CREATE / BOOK MEETING (Conflict-free atomic lock)
 const createMeeting = async (req, res) => {
@@ -28,13 +59,11 @@ const createMeeting = async (req, res) => {
         });
     }
 
-    // Resolve Mentor document (accept either Mentor._id or User._id)
     const mentorDoc = await Mentor.findOne({
         $or: [{ _id: mentorIdInput }, { user: mentorIdInput }]
     });
     const resolvedMentorId = mentorDoc ? mentorDoc._id.toString() : mentorIdInput.toString();
 
-    // Resolve Student document (accept either Student._id or User._id)
     const studentDoc = studentIdInput
         ? await Student.findOne({
               $or: [{ _id: studentIdInput }, { user: studentIdInput }]
@@ -54,6 +83,8 @@ const createMeeting = async (req, res) => {
     activeLocks.add(lockKey);
 
     try {
+        let lockedSlotId = slotId || null;
+
         // If a discrete slotId on the Mentor document was requested, atomically lock it
         if (slotId && mentorDoc) {
             const slotLocked = await Mentor.findOneAndUpdate(
@@ -74,6 +105,23 @@ const createMeeting = async (req, res) => {
                     message: "Booking conflict: Requested slot has already been booked by another student"
                 });
             }
+        } else if (mentorDoc && Array.isArray(mentorDoc.slots) && mentorDoc.slots.length > 0) {
+            // Also check if the date/time matches an available discrete slot
+            const iso = parsedDate.toISOString();
+            const ymd = iso.slice(0, 10);
+            const hm = iso.slice(11, 16);
+            const matchingSlot = mentorDoc.slots.find((s) => s.date === ymd && s.startTime === hm);
+            if (matchingSlot) {
+                if (matchingSlot.status === "BOOKED") {
+                    return res.status(409).json({
+                        success: false,
+                        message: "Booking conflict: Requested slot has already been booked by another student"
+                    });
+                }
+                matchingSlot.status = "BOOKED";
+                lockedSlotId = matchingSlot._id;
+                await mentorDoc.save();
+            }
         }
 
         // Check if mentor already has a non-cancelled meeting at the same time
@@ -93,6 +141,7 @@ const createMeeting = async (req, res) => {
         const meeting = await Meeting.create({
             mentor: resolvedMentorId,
             student: resolvedStudentId,
+            slotId: lockedSlotId,
             date: parsedDate,
             durationMinutes: durationMinutes || 30,
             mode: mode || "IN_PERSON",
@@ -128,10 +177,34 @@ const createMeeting = async (req, res) => {
     }
 };
 
-// GET ALL MEETINGS
+// GET MEETINGS (Automatically scoped to current user role if JWT Bearer token is provided)
 const getMeetings = async (req, res) => {
     try {
-        const meetings = await Meeting.find()
+        let userContext = req.user;
+        if (!userContext && req.headers.authorization?.startsWith("Bearer ")) {
+            try {
+                const token = req.headers.authorization.split(" ")[1];
+                userContext = jwt.verify(
+                    token,
+                    process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026"
+                );
+            } catch {
+                userContext = null;
+            }
+        }
+
+        const filter = {};
+        if (userContext && req.query.all !== "true") {
+            if (userContext.role === "student") {
+                const studentDoc = await Student.findOne({ user: userContext.id });
+                if (studentDoc) filter.student = studentDoc._id;
+            } else if (userContext.role === "faculty") {
+                const mentorDoc = await Mentor.findOne({ user: userContext.id });
+                if (mentorDoc) filter.mentor = mentorDoc._id;
+            }
+        }
+
+        const meetings = await Meeting.find(filter)
             .populate({ path: "mentor", populate: { path: "user", select: "-password" } })
             .populate({ path: "student", populate: { path: "user", select: "-password" } })
             .sort({ date: -1 });
@@ -176,15 +249,21 @@ const getMeetingById = async (req, res) => {
     }
 };
 
-// UPDATE MEETING NOTES (Faculty)
+// UPDATE MEETING NOTES (Faculty - Unified with Immutable Audit Trail)
 const updateMeetingNotes = async (req, res) => {
     try {
         const { id } = req.params;
         const { notes, actionItems, markCompleted } = req.body;
 
+        const parsedActionItems = Array.isArray(actionItems)
+            ? actionItems
+            : typeof actionItems === "string" && actionItems.trim()
+            ? actionItems.split("\n").map((s) => s.trim()).filter(Boolean)
+            : undefined;
+
         const updateFields = {};
         if (notes !== undefined) updateFields.notes = notes;
-        if (Array.isArray(actionItems)) updateFields.actionItems = actionItems;
+        if (parsedActionItems !== undefined) updateFields.actionItems = parsedActionItems;
         if (markCompleted) updateFields.status = "completed";
 
         const meeting = await Meeting.findByIdAndUpdate(
@@ -207,13 +286,14 @@ const updateMeetingNotes = async (req, res) => {
                 meetingId: meeting._id,
                 mentorId: req.user?.id,
                 content: notes.trim(),
-                actionItems: Array.isArray(actionItems) ? actionItems : []
+                actionItems: parsedActionItems || [],
+                isImmutable: true
             });
         }
 
         res.json({
             success: true,
-            message: "Meeting notes updated successfully",
+            message: "Meeting notes recorded in immutable audit trail",
             data: meeting
         });
 
@@ -246,7 +326,6 @@ const updateMeetingStatus = async (req, res) => {
             });
         }
 
-        // Enforce 2-hour cancellation window if enforceNotice=true is passed or if meeting is within 2 hours in the future
         if (rawStatus === "cancelled" && req.body.enforceTwoHourRule) {
             const diffHours = (new Date(meeting.date).getTime() - Date.now()) / (1000 * 60 * 60);
             if (diffHours >= 0 && diffHours < 2) {
@@ -259,6 +338,10 @@ const updateMeetingStatus = async (req, res) => {
 
         meeting.status = rawStatus;
         await meeting.save();
+
+        if (rawStatus === "cancelled") {
+            await releaseMentorSlot(meeting);
+        }
 
         const populated = await Meeting.findById(id)
             .populate({ path: "mentor", populate: { path: "user", select: "-password" } })
@@ -277,7 +360,7 @@ const updateMeetingStatus = async (req, res) => {
     }
 };
 
-// CANCEL MEETING
+// CANCEL MEETING (Resets slot back to AVAILABLE)
 const cancelMeeting = async (req, res) => {
     try {
         const { id } = req.params;
@@ -291,7 +374,6 @@ const cancelMeeting = async (req, res) => {
             });
         }
 
-        // Check 2-hour rule when enforceTwoHourRule is requested or when student cancels a near-term future meeting (<2h)
         const diffHours = (new Date(meeting.date).getTime() - Date.now()) / (1000 * 60 * 60);
         if (req.body?.enforceTwoHourRule && diffHours < 2) {
             return res.status(400).json({
@@ -303,13 +385,15 @@ const cancelMeeting = async (req, res) => {
         meeting.status = "cancelled";
         await meeting.save();
 
+        await releaseMentorSlot(meeting);
+
         const populated = await Meeting.findById(id)
             .populate({ path: "mentor", populate: { path: "user", select: "-password" } })
             .populate({ path: "student", populate: { path: "user", select: "-password" } });
 
         res.json({
             success: true,
-            message: "Meeting cancelled successfully",
+            message: "Meeting cancelled and slot released to AVAILABLE",
             data: populated
         });
 

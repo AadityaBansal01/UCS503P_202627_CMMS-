@@ -178,6 +178,11 @@ const installServerlessMemoryAdapter = () => {
             collections[name] = [];
             return { deletedCount: 0 };
         };
+        Model.deleteOne = async (filter = {}) => {
+            const before = collections[name].length;
+            collections[name] = collections[name].filter((d) => !matchFilter(d, filter));
+            return { deletedCount: before - collections[name].length };
+        };
         Model.countDocuments = async (filter = {}) => {
             return collections[name].filter((d) => matchFilter(d, filter)).length;
         };

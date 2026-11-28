@@ -4,7 +4,21 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
-import { bookMeeting, entityId, getErrorMessage, getMentors, getPayload, getStudents, userName } from "../../services/api";
+import {
+  bookMeeting,
+  entityId,
+  getErrorMessage,
+  getMentors,
+  getMyStudentProfile,
+  getPayload,
+  userName
+} from "../../services/api";
+
+const getNowLocalISO = () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
+};
 
 export default function BookMeeting() {
   const { user } = useAuth();
@@ -17,14 +31,19 @@ export default function BookMeeting() {
   const [success, setSuccess] = useState("");
 
   const load = async () => {
-    const [studentsResponse, mentorsResponse] = await Promise.all([getStudents(), getMentors()]);
-    const foundStudent = getPayload(studentsResponse).find((item) => entityId(item.user) === user.id);
-    const mentorList = getPayload(mentorsResponse);
+    const [studentResponse, mentorsResponse] = await Promise.all([
+      getMyStudentProfile(),
+      getMentors()
+    ]);
+    const foundStudent = getPayload(studentResponse);
+    const mentorList = getPayload(mentorsResponse) || [];
     setStudent(foundStudent || null);
     setMentors(mentorList);
+
+    const assignedMentorId = entityId(foundStudent?.mentor);
     setForm((prev) => ({
       ...prev,
-      mentor: prev.mentor || entityId(foundStudent?.mentor) || mentorList[0]?._id || ""
+      mentor: assignedMentorId || prev.mentor || mentorList[0]?._id || ""
     }));
   };
 
@@ -34,10 +53,13 @@ export default function BookMeeting() {
       .finally(() => setLoading(false));
   }, [user.id]);
 
-  const selectedMentor = mentors.find((m) => m._id === form.mentor);
+  const assignedMentorId = entityId(student?.mentor);
+  const selectedMentor = mentors.find((m) => m._id === form.mentor) || student?.mentor;
   const availableSlots = (selectedMentor?.slots || []).filter((s) => s.status === "AVAILABLE");
 
   const handleSelectSlot = (slot) => {
+    setError("");
+    setSuccess("");
     const isoLocal = `${slot.date}T${slot.startTime || "10:00"}`;
     setForm((prev) => ({
       ...prev,
@@ -84,8 +106,16 @@ export default function BookMeeting() {
       {!student ? <EmptyState title="Student profile not found" message="Booking requires a Student document linked to your user account." /> : (
         <div className="split-grid">
           <form className="form panel-form" onSubmit={submit}>
-            <label>Mentor
-              <select value={form.mentor} onChange={(e) => setForm({ ...form, mentor: e.target.value, slotId: "" })} required>
+            <label>Assigned Faculty Mentor
+              <select
+                value={form.mentor}
+                onChange={(e) => {
+                  setError("");
+                  setForm({ ...form, mentor: e.target.value, slotId: "" });
+                }}
+                disabled={Boolean(assignedMentorId)}
+                required
+              >
                 {mentors.map((mentor) => (
                   <option key={mentor._id} value={mentor._id}>
                     {userName(mentor)} · {mentor.department || "Department not set"}
@@ -94,7 +124,13 @@ export default function BookMeeting() {
               </select>
             </label>
             <label>Consultation Mode
-              <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
+              <select
+                value={form.mode}
+                onChange={(e) => {
+                  setError("");
+                  setForm({ ...form, mode: e.target.value });
+                }}
+              >
                 <option value="IN_PERSON">In-Person (Faculty Cabin)</option>
                 <option value="ONLINE">Online (Google Meet / Zoom)</option>
               </select>
@@ -102,8 +138,12 @@ export default function BookMeeting() {
             <label>Date and Time
               <input
                 type="datetime-local"
+                min={getNowLocalISO()}
                 value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value, slotId: "" })}
+                onChange={(e) => {
+                  setError("");
+                  setForm({ ...form, date: e.target.value, slotId: "" });
+                }}
                 required
               />
             </label>
@@ -111,7 +151,10 @@ export default function BookMeeting() {
               <textarea
                 placeholder="Describe the academic, research, or project topics you wish to discuss..."
                 value={form.agenda}
-                onChange={(e) => setForm({ ...form, agenda: e.target.value })}
+                onChange={(e) => {
+                  setError("");
+                  setForm({ ...form, agenda: e.target.value });
+                }}
                 rows="4"
                 required
               />
@@ -129,7 +172,7 @@ export default function BookMeeting() {
             <p className="muted">
               <strong>Venue:</strong> {selectedMentor?.officeLocation || "CSED Block"}
             </p>
-            {availableSlots.length > 0 && (
+            {availableSlots.length > 0 ? (
               <div>
                 <p className="eyebrow" style={{ marginBottom: "10px" }}>Quick-Select Published Slots</p>
                 <div style={{ display: "grid", gap: "8px" }}>
@@ -138,7 +181,10 @@ export default function BookMeeting() {
                       key={slot._id}
                       type="button"
                       className="button button-secondary button-small"
-                      style={{ justifyContent: "space-between" }}
+                      style={{
+                        justifyContent: "space-between",
+                        borderColor: form.slotId === slot._id ? "var(--primary)" : undefined
+                      }}
                       onClick={() => handleSelectSlot(slot)}
                     >
                       <span>{slot.date} · {slot.startTime} – {slot.endTime}</span>
@@ -147,6 +193,8 @@ export default function BookMeeting() {
                   ))}
                 </div>
               </div>
+            ) : (
+              <p className="muted">No unreserved discrete slots currently listed. You may select a custom date and time during general office hours.</p>
             )}
           </div>
         </div>

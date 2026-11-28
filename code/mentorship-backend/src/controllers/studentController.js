@@ -7,11 +7,32 @@ const createStudent = async (req, res) => {
     try {
         const { user, rollNumber, department, semester, focusArea, mentor } = req.body;
 
-        const existing = await Student.findOne({ $or: [{ user }, { rollNumber }] });
-        if (existing) {
+        const existingByUser = await Student.findOne({ user });
+        if (existingByUser) {
+            // If already created atomically during user registration, update and return it idempotently
+            if (rollNumber) existingByUser.rollNumber = rollNumber;
+            if (department) existingByUser.department = department;
+            if (semester !== undefined) existingByUser.semester = Number(semester);
+            if (focusArea !== undefined) existingByUser.focusArea = focusArea;
+            if (mentor !== undefined) existingByUser.mentor = mentor;
+            await existingByUser.save();
+
+            const populatedExisting = await Student.findById(existingByUser._id)
+                .populate("user", "-password")
+                .populate({ path: "mentor", populate: { path: "user", select: "-password" } });
+
+            return res.status(200).json({
+                success: true,
+                message: "Student profile updated successfully",
+                data: populatedExisting
+            });
+        }
+
+        const existingByRoll = await Student.findOne({ rollNumber });
+        if (existingByRoll) {
             return res.status(400).json({
                 success: false,
-                message: "Student profile or roll number already exists"
+                message: "Student with this roll number already exists"
             });
         }
 
@@ -41,6 +62,35 @@ const createStudent = async (req, res) => {
                 message: "Student with this roll number already exists"
             });
         }
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// GET CURRENT AUTHENTICATED STUDENT PROFILE
+const getMyStudentProfile = async (req, res) => {
+    try {
+        const student = await Student.findOne({ user: req.user.id })
+            .populate("user", "-password")
+            .populate({
+                path: "mentor",
+                populate: { path: "user", select: "-password" }
+            });
+
+        if (!student) {
+            return res.status(404).json({
+                success: false,
+                message: "Student profile not found for this user"
+            });
+        }
+
+        res.json({
+            success: true,
+            data: student
+        });
+    } catch (error) {
         res.status(500).json({
             success: false,
             message: error.message
@@ -274,6 +324,7 @@ const getStudentMeetings = async (req, res) => {
 
 module.exports = {
     createStudent,
+    getMyStudentProfile,
     getStudents,
     getStudentById,
     updateStudentFocus,

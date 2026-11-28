@@ -6,11 +6,9 @@ import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
 import {
   approveMentorRequest,
-  entityId,
   formatDateTime,
   getErrorMessage,
-  getMentorMentees,
-  getMentors,
+  getMyMentees,
   getPayload,
   getPendingRequests,
   userName
@@ -23,11 +21,10 @@ export default function Mentees() {
   const [approvingId, setApprovingId] = useState("");
 
   const load = async () => {
-    const mentor = getPayload(await getMentors()).find((item) => entityId(item.user) === user.id);
-    const mentees = mentor?._id ? getPayload(await getMentorMentees(mentor._id)) : [];
+    const mentees = getPayload(await getMyMentees()) || [];
     let pending = [];
     try {
-      pending = getPayload(await getPendingRequests());
+      pending = getPayload(await getPendingRequests()) || [];
     } catch {
       pending = [];
     }
@@ -35,11 +32,18 @@ export default function Mentees() {
   };
 
   useEffect(() => {
-    load().catch((err) => setState({ loading: false, error: getErrorMessage(err), mentees: [], pending: [] }));
+    load().catch((err) => {
+      if (err?.response?.status === 404) {
+        setState({ loading: false, error: "", mentees: [], pending: [] });
+      } else {
+        setState({ loading: false, error: getErrorMessage(err), mentees: [], pending: [] });
+      }
+    });
   }, [user.id]);
 
   const handleApprove = async (assignmentId) => {
     setSuccess("");
+    setState((prev) => ({ ...prev, error: "" }));
     setApprovingId(assignmentId);
     try {
       await approveMentorRequest(assignmentId);

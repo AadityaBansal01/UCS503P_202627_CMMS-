@@ -4,7 +4,7 @@ import EmptyState from "../../components/EmptyState";
 import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import { useAuth } from "../../context/AuthContext";
-import { entityId, getAssignedMentor, getErrorMessage, getPayload, getStudents, userName } from "../../services/api";
+import { getErrorMessage, getMyMentor, getPayload, userName } from "../../services/api";
 
 export default function MyMentor() {
   const { user } = useAuth();
@@ -13,13 +13,7 @@ export default function MyMentor() {
   useEffect(() => {
     const load = async () => {
       try {
-        const students = getPayload(await getStudents());
-        const student = students.find((item) => entityId(item.user) === user.id);
-        if (!student?._id) {
-          setState({ loading: false, error: "", mentor: null });
-          return;
-        }
-        const mentor = getPayload(await getAssignedMentor(student._id));
+        const mentor = getPayload(await getMyMentor());
         setState({ loading: false, error: "", mentor });
       } catch (err) {
         if (err?.response?.status === 404) setState({ loading: false, error: "", mentor: null });

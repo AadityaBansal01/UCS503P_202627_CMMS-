@@ -4,6 +4,7 @@ const meetingSchema = new mongoose.Schema(
   {
     mentor: { type: mongoose.Schema.Types.ObjectId, ref: "Mentor", required: true },
     student: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
+    slotId: { type: mongoose.Schema.Types.ObjectId, default: null },
     date: { type: Date, required: true },
     durationMinutes: { type: Number, default: 30 },
     mode: { type: String, enum: ["IN_PERSON", "ONLINE"], default: "IN_PERSON" },

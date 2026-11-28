@@ -251,8 +251,9 @@ h3 {
   place-items: center;
   padding: 28px;
   background:
-    linear-gradient(rgba(16, 35, 63, 0.72), rgba(16, 35, 63, 0.72)),
-    url("https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=1800&q=80") center / cover;
+    radial-gradient(circle at 18% 20%, rgba(36, 84, 166, 0.35) 0%, transparent 45%),
+    radial-gradient(circle at 82% 80%, rgba(22, 128, 95, 0.25) 0%, transparent 45%),
+    linear-gradient(135deg, #0b192e 0%, #10233f 50%, #17345b 100%);
 }
 
 .auth-panel {

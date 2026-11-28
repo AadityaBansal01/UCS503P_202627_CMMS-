@@ -11,9 +11,9 @@ import {
   formatDateTime,
   getErrorMessage,
   getFeedback,
+  getMeetings,
+  getMyStudentProfile,
   getPayload,
-  getStudentMeetings,
-  getStudents,
   submitFeedback,
   userName
 } from "../../services/api";
@@ -31,21 +31,21 @@ export default function MeetingHistory() {
   const [submitting, setSubmitting] = useState(false);
 
   const load = async () => {
-    const [studentsRes, feedbackRes] = await Promise.all([getStudents(), getFeedback()]);
-    const students = getPayload(studentsRes);
-    const foundStudent = students.find((item) => entityId(item.user) === user.id);
+    const [studentRes, meetingsRes, feedbackRes] = await Promise.all([
+      getMyStudentProfile(),
+      getMeetings(),
+      getFeedback()
+    ]);
+    const foundStudent = getPayload(studentRes);
     setStudent(foundStudent || null);
+    setMeetings(getPayload(meetingsRes) || []);
 
-    const allFeedback = getPayload(feedbackRes);
+    const allFeedback = getPayload(feedbackRes) || [];
     const fMap = {};
     for (const fb of allFeedback) {
       fMap[entityId(fb.meeting)] = fb;
     }
     setFeedbackMap(fMap);
-
-    if (foundStudent?._id) {
-      setMeetings(getPayload(await getStudentMeetings(foundStudent._id)));
-    }
   };
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function MeetingHistory() {
     setSuccess("");
     try {
       await cancelMeeting(meetingId, { enforceTwoHourRule: true });
-      setSuccess("Meeting cancelled successfully.");
+      setSuccess("Meeting cancelled and slot released back to available.");
       await load();
     } catch (err) {
       setError(getErrorMessage(err));

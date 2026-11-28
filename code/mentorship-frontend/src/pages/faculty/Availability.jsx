@@ -4,7 +4,9 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
-import { entityId, getErrorMessage, getMentors, getPayload, updateAvailability } from "../../services/api";
+import { getErrorMessage, getMyMentorProfile, getPayload, updateAvailability } from "../../services/api";
+
+const getTodayDateString = () => new Date().toISOString().split("T")[0];
 
 export default function Availability() {
   const { user } = useAuth();
@@ -14,7 +16,12 @@ export default function Availability() {
   const [expertise, setExpertise] = useState("");
   const [maxCapacity, setMaxCapacity] = useState(15);
   const [slots, setSlots] = useState([]);
-  const [newSlot, setNewSlot] = useState({ date: "2026-12-05", startTime: "10:00", endTime: "10:30", venue: "Faculty Cabin" });
+  const [newSlot, setNewSlot] = useState(() => ({
+    date: getTodayDateString(),
+    startTime: "10:00",
+    endTime: "10:30",
+    venue: "CSED Block"
+  }));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -23,15 +30,20 @@ export default function Availability() {
   useEffect(() => {
     const load = async () => {
       try {
-        const found = getPayload(await getMentors()).find((item) => entityId(item.user) === user.id);
+        const found = getPayload(await getMyMentorProfile());
         setMentor(found || null);
         setAvailability(found?.availability || "");
         setOfficeLocation(found?.officeLocation || "CSED Block");
         setExpertise(Array.isArray(found?.expertise) ? found.expertise.join(", ") : found?.expertise || "");
         setMaxCapacity(found?.maxCapacity || 15);
         setSlots(found?.slots || []);
+        if (found?.officeLocation) {
+          setNewSlot((prev) => ({ ...prev, venue: found.officeLocation }));
+        }
       } catch (err) {
-        setError(getErrorMessage(err));
+        if (err?.response?.status !== 404) {
+          setError(getErrorMessage(err));
+        }
       } finally {
         setLoading(false);
       }
@@ -65,11 +77,21 @@ export default function Availability() {
   };
 
   const handleAddSlot = () => {
-    if (!newSlot.date || !newSlot.startTime || !newSlot.endTime) return;
+    setError("");
+    setSuccess("");
+    if (!newSlot.date || !newSlot.startTime || !newSlot.endTime) {
+      setError("Please specify date, start time, and end time for the slot.");
+      return;
+    }
+    if (newSlot.endTime <= newSlot.startTime) {
+      setError("Slot end time must be later than start time.");
+      return;
+    }
     setSlots([...slots, { ...newSlot, status: "AVAILABLE" }]);
   };
 
   const handleRemoveSlot = (index) => {
+    setError("");
     setSlots(slots.filter((_, i) => i !== index));
   };
 
@@ -82,10 +104,49 @@ export default function Availability() {
       {!mentor ? <EmptyState title="Mentor profile not found" message="Availability updates require a Mentor document linked to your user account." /> : (
         <div className="split-grid">
           <form className="form panel-form" onSubmit={submit}>
-            <label>Office Hours Summary<textarea rows="3" value={availability} onChange={(e) => setAvailability(e.target.value)} placeholder="Monday to Friday, 10 AM to 1 PM" required /></label>
-            <label>Office / Cabin Location<input value={officeLocation} onChange={(e) => setOfficeLocation(e.target.value)} /></label>
-            <label>Expertise Areas (comma-separated)<input value={expertise} onChange={(e) => setExpertise(e.target.value)} placeholder="Software Engineering, AI, Systems" /></label>
-            <label>Max Mentee Capacity<input type="number" min="1" max="50" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} /></label>
+            <label>Office Hours Summary
+              <textarea
+                rows="3"
+                value={availability}
+                onChange={(e) => {
+                  setError("");
+                  setAvailability(e.target.value);
+                }}
+                placeholder="Monday to Friday, 10 AM to 1 PM"
+                required
+              />
+            </label>
+            <label>Office / Cabin Location
+              <input
+                value={officeLocation}
+                onChange={(e) => {
+                  setError("");
+                  setOfficeLocation(e.target.value);
+                }}
+              />
+            </label>
+            <label>Expertise Areas (comma-separated)
+              <input
+                value={expertise}
+                onChange={(e) => {
+                  setError("");
+                  setExpertise(e.target.value);
+                }}
+                placeholder="Software Engineering, AI, Systems"
+              />
+            </label>
+            <label>Max Mentee Capacity
+              <input
+                type="number"
+                min="1"
+                max="50"
+                value={maxCapacity}
+                onChange={(e) => {
+                  setError("");
+                  setMaxCapacity(e.target.value);
+                }}
+              />
+            </label>
             <button type="submit" className="button" disabled={saving}>{saving ? "Updating..." : "Save Availability & Profile"}</button>
           </form>
 
@@ -93,10 +154,46 @@ export default function Availability() {
             <h3>Discrete Consultation Slots ({slots.length})</h3>
             <p className="muted">Publish 30-minute consultation windows for conflict-free student booking (click "Save Availability & Profile" after adding).</p>
             <div className="form grid-form" style={{ marginTop: "6px" }}>
-              <label>Date<input type="date" value={newSlot.date} onChange={(e) => setNewSlot({ ...newSlot, date: e.target.value })} /></label>
-              <label>Venue<input value={newSlot.venue} onChange={(e) => setNewSlot({ ...newSlot, venue: e.target.value })} /></label>
-              <label>Start Time<input type="time" value={newSlot.startTime} onChange={(e) => setNewSlot({ ...newSlot, startTime: e.target.value })} /></label>
-              <label>End Time<input type="time" value={newSlot.endTime} onChange={(e) => setNewSlot({ ...newSlot, endTime: e.target.value })} /></label>
+              <label>Date
+                <input
+                  type="date"
+                  min={getTodayDateString()}
+                  value={newSlot.date}
+                  onChange={(e) => {
+                    setError("");
+                    setNewSlot({ ...newSlot, date: e.target.value });
+                  }}
+                />
+              </label>
+              <label>Venue
+                <input
+                  value={newSlot.venue}
+                  onChange={(e) => {
+                    setError("");
+                    setNewSlot({ ...newSlot, venue: e.target.value });
+                  }}
+                />
+              </label>
+              <label>Start Time
+                <input
+                  type="time"
+                  value={newSlot.startTime}
+                  onChange={(e) => {
+                    setError("");
+                    setNewSlot({ ...newSlot, startTime: e.target.value });
+                  }}
+                />
+              </label>
+              <label>End Time
+                <input
+                  type="time"
+                  value={newSlot.endTime}
+                  onChange={(e) => {
+                    setError("");
+                    setNewSlot({ ...newSlot, endTime: e.target.value });
+                  }}
+                />
+              </label>
               <button type="button" className="button button-secondary full-field" onClick={handleAddSlot}>
                 + Add Slot to List
               </button>

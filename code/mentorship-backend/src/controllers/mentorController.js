@@ -15,19 +15,30 @@ const createMentor = async (req, res) => {
             slots
         } = req.body;
 
-        const existing = await Mentor.findOne({ user });
-        if (existing) {
-            return res.status(400).json({
-                success: false,
-                message: "Mentor profile already exists for this user"
-            });
-        }
-
         const parsedExpertise = Array.isArray(expertise)
             ? expertise
             : typeof expertise === "string" && expertise.trim()
             ? expertise.split(",").map((s) => s.trim()).filter(Boolean)
             : [];
+
+        const existing = await Mentor.findOne({ user });
+        if (existing) {
+            if (department) existing.department = department;
+            if (designation) existing.designation = designation;
+            if (officeLocation) existing.officeLocation = officeLocation;
+            if (maxCapacity) existing.maxCapacity = Number(maxCapacity);
+            if (parsedExpertise.length > 0) existing.expertise = parsedExpertise;
+            if (availability !== undefined) existing.availability = availability;
+            if (Array.isArray(slots)) existing.slots = slots;
+            await existing.save();
+
+            const populatedExisting = await Mentor.findById(existing._id).populate("user", "-password");
+            return res.status(200).json({
+                success: true,
+                message: "Mentor profile updated successfully",
+                data: populatedExisting
+            });
+        }
 
         const mentor = await Mentor.create({
             user,
@@ -56,6 +67,36 @@ const createMentor = async (req, res) => {
     }
 };
 
+// GET CURRENT AUTHENTICATED MENTOR PROFILE
+const getMyMentorProfile = async (req, res) => {
+    try {
+        const mentor = await Mentor.findOne({ user: req.user.id }).populate("user", "-password");
+
+        if (!mentor) {
+            return res.status(404).json({
+                success: false,
+                message: "Mentor profile not found for this faculty account"
+            });
+        }
+
+        const count = await Student.countDocuments({ mentor: mentor._id });
+        if (mentor.currentMenteeCount !== count) {
+            mentor.currentMenteeCount = count;
+            await mentor.save();
+        }
+
+        res.json({
+            success: true,
+            data: mentor
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
 // GET ALL MENTORS
 const getMentors = async (req, res) => {
     try {
@@ -64,7 +105,6 @@ const getMentors = async (req, res) => {
 
         const mentors = await Mentor.find(filter).populate("user", "-password");
 
-        // Sync currentMenteeCount with actual Student documents
         const enriched = await Promise.all(
             mentors.map(async (m) => {
                 const count = await Student.countDocuments({ mentor: m._id });
@@ -203,6 +243,17 @@ const updateAvailability = async (req, res) => {
             });
         }
 
+        if (Array.isArray(slots)) {
+            for (const slot of slots) {
+                if (slot.startTime && slot.endTime && slot.endTime <= slot.startTime) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Slot end time (${slot.endTime}) must be after start time (${slot.startTime})`
+                    });
+                }
+            }
+        }
+
         const mentor = await Mentor.findOne({
             $or: [{ _id: id }, { user: id }]
         });
@@ -280,6 +331,7 @@ const getMentorAvailability = async (req, res) => {
 
 module.exports = {
     createMentor,
+    getMyMentorProfile,
     getMentors,
     getMentorById,
     getMentees,

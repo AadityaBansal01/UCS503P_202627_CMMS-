@@ -45,6 +45,11 @@ export const getUserProfile = () => api.get("/users/profile");
 export const createStudent = (student) => api.post("/students", student);
 export const createMentor = (mentor) => api.post("/mentors", mentor);
 
+export const getMyStudentProfile = () => api.get("/students/me");
+export const getMyMentorProfile = () => api.get("/mentors/me");
+export const getMyMentor = () => api.get("/students/my-mentor");
+export const getMyMentees = () => api.get("/mentors/my-mentees");
+
 export const getUsers = () => api.get("/users");
 export const getStudents = () => api.get("/students");
 export const getMentors = () => api.get("/mentors");

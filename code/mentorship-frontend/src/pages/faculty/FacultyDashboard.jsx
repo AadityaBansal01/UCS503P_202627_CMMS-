@@ -6,11 +6,10 @@ import Loading from "../../components/Loading";
 import StatCard from "../../components/StatCard";
 import { useAuth } from "../../context/AuthContext";
 import {
-  entityId,
   getErrorMessage,
   getMentorFeedback,
-  getMentorMentees,
-  getMentors,
+  getMyMentees,
+  getMyMentorProfile,
   getPayload,
   getPendingRequests
 } from "../../services/api";
@@ -29,8 +28,13 @@ export default function FacultyDashboard() {
   useEffect(() => {
     const load = async () => {
       try {
-        const mentor = getPayload(await getMentors()).find((item) => entityId(item.user) === user.id);
-        const mentees = mentor?._id ? getPayload(await getMentorMentees(mentor._id)) : [];
+        const [mentorRes, menteesRes] = await Promise.all([
+          getMyMentorProfile(),
+          getMyMentees()
+        ]);
+        const mentor = getPayload(mentorRes);
+        const mentees = getPayload(menteesRes) || [];
+
         let pendingCount = 0;
         let avgRating = 0;
         try {
@@ -49,7 +53,11 @@ export default function FacultyDashboard() {
         }
         setState({ loading: false, error: "", mentor, mentees, pendingCount, avgRating });
       } catch (err) {
-        setState({ loading: false, error: getErrorMessage(err), mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
+        if (err?.response?.status === 404) {
+          setState({ loading: false, error: "", mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
+        } else {
+          setState({ loading: false, error: getErrorMessage(err), mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
+        }
       }
     };
     load();

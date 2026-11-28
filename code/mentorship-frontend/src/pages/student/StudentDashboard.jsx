@@ -7,12 +7,10 @@ import StatCard from "../../components/StatCard";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
 import {
-  entityId,
-  getAssignedMentor,
   getErrorMessage,
+  getMeetings,
+  getMyStudentProfile,
   getPayload,
-  getStudentMeetings,
-  getStudents,
   updateStudentFocus,
   userName
 } from "../../services/api";
@@ -27,22 +25,26 @@ export default function StudentDashboard() {
   useEffect(() => {
     const load = async () => {
       try {
-        const students = getPayload(await getStudents());
-        const student = students.find((item) => entityId(item.user) === user.id);
-        let mentor = null;
-        let meetings = [];
-        if (student?._id) {
-          setFocusArea(student.focusArea || "");
-          try {
-            mentor = getPayload(await getAssignedMentor(student._id));
-          } catch {
-            mentor = null;
-          }
-          meetings = getPayload(await getStudentMeetings(student._id));
-        }
-        setState({ loading: false, error: "", student, mentor, meetings });
+        const [studentRes, meetingsRes] = await Promise.all([
+          getMyStudentProfile(),
+          getMeetings()
+        ]);
+        const student = getPayload(studentRes);
+        const meetings = getPayload(meetingsRes) || [];
+        setFocusArea(student?.focusArea || "");
+        setState({
+          loading: false,
+          error: "",
+          student,
+          mentor: student?.mentor || null,
+          meetings
+        });
       } catch (err) {
-        setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(err) }));
+        if (err?.response?.status === 404) {
+          setState({ loading: false, error: "", student: null, mentor: null, meetings: [] });
+        } else {
+          setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(err) }));
+        }
       }
     };
     load();
@@ -53,9 +55,10 @@ export default function StudentDashboard() {
     if (!state.student?._id) return;
     setSavingFocus(true);
     setFocusSaved("");
+    setState((prev) => ({ ...prev, error: "" }));
     try {
       const updated = getPayload(await updateStudentFocus(state.student._id, { focusArea }));
-      setState((prev) => ({ ...prev, student: updated }));
+      setState((prev) => ({ ...prev, student: updated, mentor: updated?.mentor || prev.mentor }));
       setFocusSaved("Academic focus area updated successfully.");
     } catch (err) {
       setState((prev) => ({ ...prev, error: getErrorMessage(err) }));
@@ -102,7 +105,10 @@ export default function StudentDashboard() {
               style={{ flex: 1 }}
               placeholder="e.g. Software Engineering, Distributed Systems, AI/ML"
               value={focusArea}
-              onChange={(e) => setFocusArea(e.target.value)}
+              onChange={(e) => {
+                setFocusSaved("");
+                setFocusArea(e.target.value);
+              }}
             />
             <button type="submit" className="button" disabled={savingFocus}>
               {savingFocus ? "Saving..." : "Update Focus Area"}

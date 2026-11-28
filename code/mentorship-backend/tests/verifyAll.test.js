@@ -61,24 +61,23 @@ async function runTests() {
         const health = await request(baseUrl, "GET", "/api/health");
         assertTest("TC-01 (CMMS-SYS-01)", "Health check returns HTTP 200 OK with uptime", health.status === 200 && health.data.success === true);
 
-        // TC-02 / CMMS-AUTH-01: Register new student
+        // TC-02 / CMMS-AUTH-01: Register new student (atomic User + Student profile creation)
         const regRes = await request(baseUrl, "POST", "/api/users", {
             name: "Karan Malhotra",
             email: "kmalhotra_be24@thapar.edu",
             password: "Password123!",
             role: "student",
-            department: "Computer Science and Engineering"
-        });
-        assertTest("TC-02 (CMMS-AUTH-01)", "Register new student returns HTTP 201 & userId", regRes.status === 201 && Boolean(regRes.data.data?.id));
-        const newStudentUserId = regRes.data.data.id;
-
-        await request(baseUrl, "POST", "/api/students", {
-            user: newStudentUserId,
-            rollNumber: "1024030799",
             department: "Computer Science and Engineering",
+            rollNumber: "1024030799",
             semester: 5,
             focusArea: "Distributed Systems"
         });
+        assertTest(
+            "TC-02 (CMMS-AUTH-01)",
+            "Atomic student registration creates User & Student profile in one transaction",
+            regRes.status === 201 && Boolean(regRes.data.data?.id) && regRes.data.data?.profileCreated === true
+        );
+        const newStudentUserId = regRes.data.data.id;
 
         // TC-03 / CMMS-AUTH-02: Duplicate email registration rejected
         const dupRes = await request(baseUrl, "POST", "/api/users", {
@@ -107,7 +106,7 @@ async function runTests() {
         });
         assertTest("TC-05 (CMMS-AUTH-04)", "Password < 6 chars rejected with HTTP 400", shortPass.status === 400);
 
-        // TC-06: Valid logins for Student, Faculty, Admin
+        // TC-06: Valid logins for Student, Faculty, Admin & /me endpoint verification
         const studentLogin = await request(baseUrl, "POST", "/api/users/login", {
             email: "abansal_be24@thapar.edu",
             password: "password123"
@@ -123,7 +122,13 @@ async function runTests() {
         const studentToken = studentLogin.data.token;
         const facultyToken = facultyLogin.data.token;
         const adminToken = adminLogin.data.token;
-        assertTest("TC-06 (CMMS-AUTH-05)", "Valid login returns signed JWT with role claim", Boolean(studentToken && facultyToken && adminToken));
+        const studentMe = await request(baseUrl, "GET", "/api/students/me", null, studentToken);
+        const mentorMe = await request(baseUrl, "GET", "/api/mentors/me", null, facultyToken);
+        assertTest(
+            "TC-06 (CMMS-AUTH-05)",
+            "Valid login returns signed JWT & /api/students/me + /api/mentors/me return scoped profiles",
+            Boolean(studentToken && facultyToken && adminToken && studentMe.status === 200 && mentorMe.status === 200)
+        );
 
         // TC-07 / CMMS-RBAC-01: Student blocked from Admin batch allocation route
         const rbacBlock = await request(baseUrl, "POST", "/api/assignments/batch", {}, studentToken);
@@ -252,7 +257,8 @@ async function runTests() {
         );
         assertTest("TC-16 (CMMS-NOT-02)", "Attempt to edit immutable meeting note blocked with HTTP 403", noteEditBlock.status === 403);
 
-        // TC-17 / CMMS-SCH-04: Cancel meeting with > 2 hours advance notice
+        // TC-17 / CMMS-SCH-04: Cancel meeting with > 2 hours advance notice & verify slot release back to AVAILABLE
+        const slotToBook = availRes.data.data.slots[0];
         const futureMeeting = await request(
             baseUrl,
             "POST",
@@ -260,8 +266,9 @@ async function runTests() {
             {
                 mentor: firstMentor._id,
                 student: firstStudent._id,
-                date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-                agenda: "Future meeting to cancel"
+                slotId: slotToBook._id,
+                date: "2026-12-10T10:00:00.000Z",
+                agenda: "Future meeting to cancel and release slot"
             },
             studentToken
         );
@@ -272,7 +279,13 @@ async function runTests() {
             { enforceTwoHourRule: true },
             studentToken
         );
-        assertTest("TC-17 (CMMS-SCH-04)", "Cancel meeting > 2h prior transitions status to cancelled", cancelOk.status === 200 && cancelOk.data.data.status === "cancelled");
+        const mentorAfterCancel = await request(baseUrl, "GET", `/api/mentors/${firstMentor._id}`, null, facultyToken);
+        const releasedSlot = mentorAfterCancel.data.data.slots.find((s) => String(s._id) === String(slotToBook._id));
+        assertTest(
+            "TC-17 (CMMS-SCH-04)",
+            "Cancel meeting > 2h prior transitions status to cancelled & releases slot back to AVAILABLE",
+            cancelOk.status === 200 && cancelOk.data.data.status === "cancelled" && releasedSlot?.status === "AVAILABLE"
+        );
 
         // TC-18 / CMMS-SCH-05: Reject cancellation with < 2 hours notice when enforced
         const imminentMeeting = await request(

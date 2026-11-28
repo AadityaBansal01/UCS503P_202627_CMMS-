@@ -4,17 +4,25 @@ import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
-import { addNote, entityId, formatDateTime, getErrorMessage, getMeetingNotes, getMeetings, getMentors, getPayload, getStudents, userName } from "../../services/api";
+import {
+  addNote,
+  formatDateTime,
+  getErrorMessage,
+  getMeetingNotes,
+  getMeetings,
+  getPayload,
+  userName
+} from "../../services/api";
 
 export default function AddNote() {
   const { user } = useAuth();
   const [meetings, setMeetings] = useState([]);
-  const [studentMap, setStudentMap] = useState({});
   const [meetingId, setMeetingId] = useState("");
   const [content, setContent] = useState("");
   const [actionItemsText, setActionItemsText] = useState("");
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -23,15 +31,12 @@ export default function AddNote() {
       setNotes([]);
       return;
     }
-    setNotes(getPayload(await getMeetingNotes(id)));
+    setNotes(getPayload(await getMeetingNotes(id)) || []);
   };
 
   useEffect(() => {
     const load = async () => {
-      const mentor = getPayload(await getMentors()).find((item) => entityId(item.user) === user.id);
-      const [meetingResponse, studentResponse] = await Promise.all([getMeetings(), getStudents()]);
-      const facultyMeetings = mentor?._id ? getPayload(meetingResponse).filter((meeting) => entityId(meeting.mentor) === mentor._id) : [];
-      setStudentMap(Object.fromEntries(getPayload(studentResponse).map((student) => [student._id, student])));
+      const facultyMeetings = getPayload(await getMeetings()) || [];
       setMeetings(facultyMeetings);
       const firstId = facultyMeetings[0]?._id || "";
       setMeetingId(firstId);
@@ -43,6 +48,7 @@ export default function AddNote() {
   const changeMeeting = async (id) => {
     setMeetingId(id);
     setError("");
+    setSuccess("");
     try {
       await loadNotes(id);
     } catch (err) {
@@ -54,6 +60,7 @@ export default function AddNote() {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setSaving(true);
     try {
       const actionItems = actionItemsText
         .split("\n")
@@ -66,6 +73,8 @@ export default function AddNote() {
       await loadNotes(meetingId);
     } catch (err) {
       setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -80,12 +89,39 @@ export default function AddNote() {
           <form className="form panel-form" onSubmit={submit}>
             <label>Meeting
               <select value={meetingId} onChange={(e) => changeMeeting(e.target.value)} required>
-                {meetings.map((meeting) => <option key={meeting._id} value={meeting._id}>{formatDateTime(meeting.date)} · {userName(studentMap[entityId(meeting.student)] || meeting.student)}</option>)}
+                {meetings.map((meeting) => (
+                  <option key={meeting._id} value={meeting._id}>
+                    {formatDateTime(meeting.date)} · {userName(meeting.student)}
+                  </option>
+                ))}
               </select>
             </label>
-            <label>Discussion Summary<textarea rows="5" placeholder="Record confidential mentorship summary..." value={content} onChange={(e) => setContent(e.target.value)} required /></label>
-            <label>Action Items (one per line)<textarea rows="3" placeholder="e.g. Complete DFD Level 2 diagram&#10;Submit SRS review draft" value={actionItemsText} onChange={(e) => setActionItemsText(e.target.value)} /></label>
-            <button type="submit" className="button">Record Immutable Note</button>
+            <label>Discussion Summary
+              <textarea
+                rows="5"
+                placeholder="Record confidential mentorship summary..."
+                value={content}
+                onChange={(e) => {
+                  setError("");
+                  setContent(e.target.value);
+                }}
+                required
+              />
+            </label>
+            <label>Action Items (one per line)
+              <textarea
+                rows="3"
+                placeholder="e.g. Complete DFD Level 2 diagram&#10;Submit SRS review draft"
+                value={actionItemsText}
+                onChange={(e) => {
+                  setError("");
+                  setActionItemsText(e.target.value);
+                }}
+              />
+            </label>
+            <button type="submit" className="button" disabled={saving}>
+              {saving ? "Recording..." : "Record Immutable Note"}
+            </button>
           </form>
           <div className="detail-card">
             <h3>Immutable Audit Trail</h3>
