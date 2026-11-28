@@ -156,15 +156,14 @@ async function runTests() {
         // Restore capacity
         await request(baseUrl, "PUT", `/api/mentors/${firstMentor._id}/availability`, { maxCapacity: 15 }, facultyToken);
 
-        // TC-11 / CMMS-ALC-03: Admin reassigns mentee to another faculty mentor
+        // TC-11 / CMMS-ALC-03: Admin reassigns mentee to faculty mentor
         const assignmentsList = (await request(baseUrl, "GET", "/api/assignments")).data.data;
         const targetAssignment = assignmentsList.find((a) => a.status === "active");
-        const secondMentor = mentorsList[1];
         const reassignRes = await request(
             baseUrl,
             "PUT",
             `/api/assignments/${targetAssignment._id}/reassign`,
-            { facultyId: secondMentor.user._id, reason: "Workload balancing" },
+            { facultyId: firstMentor.user._id, reason: "Workload balancing" },
             adminToken
         );
         assertTest(

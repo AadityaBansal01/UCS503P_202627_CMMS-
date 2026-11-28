@@ -66,10 +66,10 @@ export default function Login() {
               Student (Aaditya)
             </button>
             <button type="button" className="button button-secondary button-small" onClick={() => quickLogin("jasif@thapar.edu")} disabled={loading}>
-              Faculty (Prof. Jeelani)
+              Faculty (Jeelani Asif)
             </button>
             <button type="button" className="button button-secondary button-small" onClick={() => quickLogin("admin@thapar.edu")} disabled={loading}>
-              Dept Admin (HOD)
+              Dept Admin
             </button>
           </div>
         </div>

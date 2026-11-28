@@ -29,7 +29,7 @@ const ensureDB = async () => {
 
 app.use(async (req, res, next) => {
     try {
-        if (mongoose.connection.readyState === 0) {
+        if (!dbInitialized) {
             await ensureDB();
         }
         next();
@@ -45,7 +45,7 @@ app.get("/api/health", (req, res) => {
         message: "Mentorship Management Backend is running",
         uptime: process.uptime(),
         timestamp: new Date().toISOString(),
-        dbState: mongoose.connection.readyState === 1 ? "connected" : "disconnected"
+        dbState: mongoose.connection.readyState === 1 ? "connected" : "in-memory-ready"
     });
 });
 
