@@ -8,7 +8,7 @@ if ! pgrep -x "mongod" > /dev/null; then
   mongod --config /opt/homebrew/etc/mongod.conf --fork || true
 fi
 
-echo "Starting CMMS Backend API on http://localhost:5000 ..."
+echo "Starting CMMS Backend API on http://localhost:5001 ..."
 cd "$ROOT_DIR/code/mentorship-backend"
 npm start &
 BACKEND_PID=$!
