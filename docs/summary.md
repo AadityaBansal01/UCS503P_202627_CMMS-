@@ -18,7 +18,7 @@
     * [12-Week Gantt Chart & Milestones](project/timeline.md)
     * [Final Report & Deliverables](project/artifacts.md)
     * Weekly Journals
-        * [Aaditya Bansal](journals/1024030768-aaditya/week01-06.md)
+        * [Aaditya Bansal](journals/1024030768-aaditya/journal.md)
         * [Jessica](journals/1024030768-jessica/week01-05.md)
         * [Harshveer Singh](journals/1024030776_harshveer.md)
 * [Criteria for Project Selection](criteria-for-project-selection.md)
