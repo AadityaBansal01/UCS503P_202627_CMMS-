@@ -14,13 +14,14 @@ description: Official engineering documentation and system architecture for the 
     <span class="badge-pill">UCS503P: Software Engineering</span>
     <span class="badge-pill">TIET Patiala</span>
     <span class="badge-pill">MERN Stack</span>
-    <span class="badge-pass">Prototype Delivered</span>
-    <span class="badge-pass">14/14 Tests Passed</span>
+    <span class="badge-pass">Production Deployed</span>
+    <span class="badge-pass">20/20 Tests Passed</span>
   </div>
   <div class="hero-cta-buttons">
-    <a href="system-design/index.md" class="btn-primary">Explore System Design &rarr;</a>
-    <a href="api/index.md" class="btn-secondary">API Reference</a>
-    <a href="https://github.com/AadityaBansal01/UCS503P_202627_CMMS-" target="_blank" class="btn-secondary">GitHub Repository</a>
+    <a href="https://cmms-portal-nine.vercel.app" target="_blank" class="btn-primary">Launch Live CMMS App &rarr;</a>
+    <a href="CMMS_System_Design_Diagrams%20%281%29.md" class="btn-secondary">All 8 UML Diagrams</a>
+    <a href="testing/index.md" class="btn-secondary">20/20 Test Matrix</a>
+    <a href="project/artifacts.md" class="btn-secondary">Final Report PDF</a>
   </div>
 </div>
 
@@ -34,12 +35,12 @@ description: Official engineering documentation and system architecture for the 
     <div class="stat-label">Double-Booking Conflicts</div>
   </div>
   <div class="stat-card">
-    <div class="stat-number">14 / 14</div>
+    <div class="stat-number">20 / 20</div>
     <div class="stat-label">Test Cases Passed</div>
   </div>
   <div class="stat-card">
-    <div class="stat-number">&lt; 200 ms</div>
-    <div class="stat-label">API Response Latency</div>
+    <div class="stat-number">38 ms</div>
+    <div class="stat-label">Avg API Response Latency</div>
   </div>
 </div>
 

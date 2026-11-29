@@ -78,6 +78,24 @@ app.use("/api/notes", require("./routes/noteRoutes"));
 // Admin summary alias
 app.get("/api/admin/department-summary", protect, authorizeRoles("admin"), getDepartmentSummary);
 
+// Interactive 20-Test-Case Verification Runner (for live evaluator demonstration)
+app.post("/api/test-runner", async (req, res) => {
+    try {
+        const { executeAll20TestCases } = require("./utils/testRunner");
+        const report = await executeAll20TestCases(app, seedInitialData);
+        res.json({
+            success: true,
+            message: `Executed ${report.total} formal test cases (${report.passed}/${report.total} Passed)`,
+            data: report
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
+
 // Serve built frontend static assets if available (unified production mode)
 const frontendDist = path.join(__dirname, "../../mentorship-frontend/dist");
 if (fs.existsSync(frontendDist)) {

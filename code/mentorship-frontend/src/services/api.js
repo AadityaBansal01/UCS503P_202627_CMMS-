@@ -87,6 +87,7 @@ export const updateMeetingNotes = (meetingId, notes, extra = {}) =>
   api.put(`/meetings/${meetingId}/notes`, { notes, ...extra });
 export const submitFeedback = (payload) => api.post("/feedback", payload);
 export const seedDemoData = (force = false) => api.post("/seed", { force });
+export const runVerificationSuite = () => api.post("/test-runner");
 
 export const entityId = (value) => {
   if (!value) return "";

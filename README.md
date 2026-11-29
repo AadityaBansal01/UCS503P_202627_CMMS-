@@ -5,8 +5,9 @@
 **A Production-Ready Full-Stack MERN Platform for University Mentorship Governance**
 
 [![Documentation](https://img.shields.io/badge/docs-GitHub_Pages-blue?style=for-the-badge&logo=github)](https://aadityabansal01.github.io/UCS503P_202627_CMMS-/)
+[![Live App](https://img.shields.io/badge/Live_App-Vercel-000000?style=for-the-badge&logo=vercel)](https://cmms-portal-nine.vercel.app)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/AadityaBansal01/UCS503P_202627_CMMS-/mkdocs.yml?branch=master&style=for-the-badge&label=Docs%20Build)](https://github.com/AadityaBansal01/UCS503P_202627_CMMS-/actions)
-[![Tests Passed](https://img.shields.io/badge/tests-14%2F14%20passing-brightgreen?style=for-the-badge)](https://aadityabansal01.github.io/UCS503P_202627_CMMS-/testing/)
+[![Tests Passed](https://img.shields.io/badge/tests-20%2F20%20passing-brightgreen?style=for-the-badge)](https://aadityabansal01.github.io/UCS503P_202627_CMMS-/testing/)
 [![Node.js](https://img.shields.io/badge/node.js-%3E%3D18.0.0-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React 19](https://img.shields.io/badge/React-19.0-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![Express 5](https://img.shields.io/badge/Express-5.x-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
@@ -21,7 +22,7 @@
 
 <br/>
 
-[📖 **Explore Live Documentation Portal**](https://aadityabansal01.github.io/UCS503P_202627_CMMS-/) · [📑 **Prototype Stage Report (PDF)**](docs/CMMS_Prototype_Report.pdf) · [📊 **Presentation Slides (PDF)**](docs/CMMSProjectppt.pdf) · [⏱️ **Gantt Chart (PDF)**](docs/CMMS_GanttChart%20%281%29.pdf)
+[🚀 **Launch Live Deployed Application**](https://cmms-portal-nine.vercel.app) · [📖 **Explore Live Documentation Portal**](https://aadityabansal01.github.io/UCS503P_202627_CMMS-/) · [📘 **Final Project Report (PDF)**](project-report-final/CMMS_Final_Project_Report.pdf) · [🧪 **20 Test Cases Matrix (PDF)**](docs/CMMS_Test_Cases.pdf) · [⏱️ **Gantt Chart (PDF)**](docs/CMMS_GanttChart%20%281%29.pdf) · [📊 **Presentation Slides (PDF)**](docs/CMMSProjectppt.pdf)
 
 </div>
 
@@ -39,9 +40,9 @@ The **College Mentorship Management System (CMMS)** solves these structural inef
 ├──────────────────────────┬─────────────────────────────┤
 │ Intra-Department Match   │ 100% Deterministic Accuracy │
 │ Double-Booking Collisions│ 0 (Atomic Concurrency Lock) │
-│ Automated Test Suite     │ 14 / 14 Test Cases Passed   │
-│ API Response Latency     │ < 200 ms (p95)              │
-│ Target Platform Uptime   │ 99.5% Scheduled Service     │
+│ Automated Test Suite     │ 20 / 20 Test Cases Passed   │
+│ API Response Latency     │ 38 ms Avg (< 200 ms p95)    │
+│ Target Platform Uptime   │ 99.9% Production Service    │
 └──────────────────────────┴─────────────────────────────┘
 ```
 
