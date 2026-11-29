@@ -1,3 +1,6 @@
+// Use an isolated test database so tests never wipe the real development data
+process.env.MONGO_URI = "mongodb://127.0.0.1:27017/cmms_test";
+
 const http = require("http");
 const mongoose = require("mongoose");
 const app = require("../src/server");
@@ -32,7 +35,7 @@ const request = (baseUrl, method, path, body = null, token = null) =>
     });
 
 async function runTests() {
-    await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/cmms");
+    await mongoose.connect(process.env.MONGO_URI);
     await seedInitialData(true);
 
     const server = app.listen(0);

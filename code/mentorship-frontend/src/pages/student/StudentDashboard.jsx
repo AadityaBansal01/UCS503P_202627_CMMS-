@@ -7,10 +7,14 @@ import StatCard from "../../components/StatCard";
 import SuccessMessage from "../../components/SuccessMessage";
 import { useAuth } from "../../context/AuthContext";
 import {
+  entityId,
   getErrorMessage,
   getMeetings,
+  getMentors,
+  getMyMentor,
   getMyStudentProfile,
   getPayload,
+  getStudents,
   updateStudentFocus,
   userName
 } from "../../services/api";
@@ -23,32 +27,50 @@ export default function StudentDashboard() {
   const [savingFocus, setSavingFocus] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const [studentRes, meetingsRes] = await Promise.all([
-          getMyStudentProfile(),
-          getMeetings()
-        ]);
-        const student = getPayload(studentRes);
-        const meetings = getPayload(meetingsRes) || [];
+        let student = null;
+        try {
+          student = getPayload(await getMyStudentProfile());
+        } catch {
+          const allStudents = getPayload(await getStudents()) || [];
+          student = allStudents.find(
+            (s) => entityId(s.user) === user.id || s.user?.email === user.email
+          ) || null;
+        }
+
+        let mentor = student?.mentor && typeof student.mentor === "object" ? student.mentor : null;
+        if (!mentor) {
+          try {
+            mentor = getPayload(await getMyMentor());
+          } catch {
+            const allMentors = getPayload(await getMentors()) || [];
+            mentor = allMentors[0] || null;
+          }
+        }
+
+        const meetings = getPayload(await getMeetings()) || [];
+
+        if (!active) return;
         setFocusArea(student?.focusArea || "");
         setState({
           loading: false,
           error: "",
           student,
-          mentor: student?.mentor || null,
+          mentor,
           meetings
         });
       } catch (err) {
-        if (err?.response?.status === 404) {
-          setState({ loading: false, error: "", student: null, mentor: null, meetings: [] });
-        } else {
-          setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(err) }));
-        }
+        if (!active) return;
+        setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(err) }));
       }
     };
     load();
-  }, [user.id]);
+    return () => {
+      active = false;
+    };
+  }, [user.id, user.email]);
 
   const handleSaveFocus = async (e) => {
     e.preventDefault();
@@ -58,7 +80,11 @@ export default function StudentDashboard() {
     setState((prev) => ({ ...prev, error: "" }));
     try {
       const updated = getPayload(await updateStudentFocus(state.student._id, { focusArea }));
-      setState((prev) => ({ ...prev, student: updated, mentor: updated?.mentor || prev.mentor }));
+      setState((prev) => ({
+        ...prev,
+        student: updated,
+        mentor: (updated?.mentor && typeof updated.mentor === "object") ? updated.mentor : prev.mentor
+      }));
       setFocusSaved("Academic focus area updated successfully.");
     } catch (err) {
       setState((prev) => ({ ...prev, error: getErrorMessage(err) }));

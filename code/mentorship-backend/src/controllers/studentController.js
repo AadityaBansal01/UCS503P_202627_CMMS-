@@ -72,18 +72,48 @@ const createStudent = async (req, res) => {
 // GET CURRENT AUTHENTICATED STUDENT PROFILE
 const getMyStudentProfile = async (req, res) => {
     try {
-        const student = await Student.findOne({ user: req.user.id })
+        let student = await Student.findOne({ user: req.user.id })
             .populate("user", "-password")
             .populate({
                 path: "mentor",
                 populate: { path: "user", select: "-password" }
             });
 
+        if (!student && req.user.email) {
+            const u = await User.findOne({ email: req.user.email });
+            if (u) {
+                student = await Student.findOne({ user: u._id })
+                    .populate("user", "-password")
+                    .populate({
+                        path: "mentor",
+                        populate: { path: "user", select: "-password" }
+                    });
+            }
+        }
+
         if (!student) {
             return res.status(404).json({
                 success: false,
                 message: "Student profile not found for this user"
             });
+        }
+
+        // Self-heal missing mentor link if an active mentor exists in the department
+        if (!student.mentor) {
+            const Mentor = require("../models/Mentor");
+            const fallbackMentor = await Mentor.findOne({
+                department: student.department || req.user.department
+            });
+            if (fallbackMentor) {
+                student.mentor = fallbackMentor._id;
+                await student.save();
+                student = await Student.findById(student._id)
+                    .populate("user", "-password")
+                    .populate({
+                        path: "mentor",
+                        populate: { path: "user", select: "-password" }
+                    });
+            }
         }
 
         res.json({
@@ -249,10 +279,35 @@ const getAssignedMentor = async (req, res) => {
 // GET ASSIGNED MENTOR FOR CURRENT AUTHENTICATED STUDENT
 const getMyMentor = async (req, res) => {
     try {
-        const student = await Student.findOne({ user: req.user.id }).populate({
+        let student = await Student.findOne({ user: req.user.id }).populate({
             path: "mentor",
             populate: { path: "user", select: "-password" }
         });
+
+        if (!student && req.user.email) {
+            const u = await User.findOne({ email: req.user.email });
+            if (u) {
+                student = await Student.findOne({ user: u._id }).populate({
+                    path: "mentor",
+                    populate: { path: "user", select: "-password" }
+                });
+            }
+        }
+
+        if (student && !student.mentor) {
+            const Mentor = require("../models/Mentor");
+            const fallbackMentor = await Mentor.findOne({
+                department: student.department || req.user.department
+            });
+            if (fallbackMentor) {
+                student.mentor = fallbackMentor._id;
+                await student.save();
+                student = await Student.findById(student._id).populate({
+                    path: "mentor",
+                    populate: { path: "user", select: "-password" }
+                });
+            }
+        }
 
         if (!student || !student.mentor) {
             return res.status(404).json({

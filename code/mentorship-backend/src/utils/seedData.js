@@ -246,6 +246,23 @@ const installServerlessMemoryAdapter = () => {
     }
 };
 
+// Fixed IDs so every serverless instance / re-seed produces identical records.
+// This keeps login tokens valid across instances and restarts.
+const SEED_IDS = {
+    admin: "650000000000000000000001",
+    facultyUser: "650000000000000000000002",
+    mentor: "650000000000000000000003",
+    slot1: "650000000000000000000004",
+    slot2: "650000000000000000000005",
+    slot3: "650000000000000000000006",
+    studentUsers: ["650000000000000000000011", "650000000000000000000012", "650000000000000000000013"],
+    students: ["650000000000000000000021", "650000000000000000000022", "650000000000000000000023"],
+    assignments: ["650000000000000000000031", "650000000000000000000032", "650000000000000000000033"],
+    meetings: ["650000000000000000000041", "650000000000000000000042", "650000000000000000000043"],
+    note: "650000000000000000000051",
+    feedback: "650000000000000000000061"
+};
+
 const seedInitialData = async (force = false) => {
     try {
         if (mongoose.connection.readyState !== 1) {
@@ -273,6 +290,7 @@ const seedInitialData = async (force = false) => {
 
         // 1. Department Admin
         await User.create({
+            _id: SEED_IDS.admin,
             name: "Department Admin",
             email: "admin@thapar.edu",
             password: hashedPassword,
@@ -282,6 +300,7 @@ const seedInitialData = async (force = false) => {
 
         // 2. Faculty Mentor: ONLY Jeelani Asif
         const facultyUser = await User.create({
+            _id: SEED_IDS.facultyUser,
             name: "Jeelani Asif",
             email: "jasif@thapar.edu",
             password: hashedPassword,
@@ -290,6 +309,7 @@ const seedInitialData = async (force = false) => {
         });
 
         const mentorDoc = await Mentor.create({
+            _id: SEED_IDS.mentor,
             user: facultyUser._id,
             department: "Computer Science and Engineering",
             designation: "Faculty Evaluator / Supervisor",
@@ -299,9 +319,9 @@ const seedInitialData = async (force = false) => {
             expertise: ["Software Engineering"],
             availability: "Mon–Fri · 10:00 AM – 1:00 PM",
             slots: [
-                { date: "2026-12-01", startTime: "10:00", endTime: "10:30", venue: "CSED Block", status: "AVAILABLE" },
-                { date: "2026-12-01", startTime: "11:00", endTime: "11:30", venue: "CSED Block", status: "AVAILABLE" },
-                { date: "2026-12-02", startTime: "14:00", endTime: "14:30", venue: "CSED Block", status: "AVAILABLE" }
+                { _id: SEED_IDS.slot1, date: "2026-12-01", startTime: "10:00", endTime: "10:30", venue: "CSED Block", status: "AVAILABLE" },
+                { _id: SEED_IDS.slot2, date: "2026-12-01", startTime: "11:00", endTime: "11:30", venue: "CSED Block", status: "AVAILABLE" },
+                { _id: SEED_IDS.slot3, date: "2026-12-02", startTime: "14:00", endTime: "14:30", venue: "CSED Block", status: "AVAILABLE" }
             ]
         });
 
@@ -334,8 +354,9 @@ const seedInitialData = async (force = false) => {
         ];
 
         const createdStudents = [];
-        for (const sc of studentConfigs) {
+        for (const [i, sc] of studentConfigs.entries()) {
             const sUser = await User.create({
+                _id: SEED_IDS.studentUsers[i],
                 name: sc.name,
                 email: sc.email,
                 password: hashedPassword,
@@ -344,6 +365,7 @@ const seedInitialData = async (force = false) => {
             });
 
             const sDoc = await Student.create({
+                _id: SEED_IDS.students[i],
                 user: sUser._id,
                 rollNumber: sc.rollNumber,
                 department: sc.department,
@@ -353,6 +375,7 @@ const seedInitialData = async (force = false) => {
             });
 
             await Assignment.create({
+                _id: SEED_IDS.assignments[i],
                 studentId: sUser._id,
                 facultyId: facultyUser._id,
                 department: sc.department,
@@ -368,6 +391,7 @@ const seedInitialData = async (force = false) => {
 
         // 4. Sample Meetings for the team with Jeelani Asif
         const completedMeeting = await Meeting.create({
+            _id: SEED_IDS.meetings[0],
             mentor: mentorDoc._id,
             student: createdStudents[0].student._id,
             date: new Date("2026-11-20T10:00:00.000Z"),
@@ -384,6 +408,7 @@ const seedInitialData = async (force = false) => {
         });
 
         await Note.create({
+            _id: SEED_IDS.note,
             meetingId: completedMeeting._id,
             mentorId: facultyUser._id,
             content: "Reviewed MERN stack architecture, DFD diagrams, and concurrency lock implementation.",
@@ -395,6 +420,7 @@ const seedInitialData = async (force = false) => {
         });
 
         await Feedback.create({
+            _id: SEED_IDS.feedback,
             meeting: completedMeeting._id,
             student: createdStudents[0].student._id,
             rating: 5,
@@ -402,6 +428,7 @@ const seedInitialData = async (force = false) => {
         });
 
         await Meeting.create({
+            _id: SEED_IDS.meetings[1],
             mentor: mentorDoc._id,
             student: createdStudents[1].student._id,
             date: new Date("2026-12-02T11:00:00.000Z"),
@@ -414,6 +441,7 @@ const seedInitialData = async (force = false) => {
         });
 
         await Meeting.create({
+            _id: SEED_IDS.meetings[2],
             mentor: mentorDoc._id,
             student: createdStudents[2].student._id,
             date: new Date("2026-12-03T15:00:00.000Z"),

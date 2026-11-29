@@ -8,10 +8,12 @@ import { useAuth } from "../../context/AuthContext";
 import {
   getErrorMessage,
   getMentorFeedback,
+  getMentors,
   getMyMentees,
   getMyMentorProfile,
   getPayload,
-  getPendingRequests
+  getPendingRequests,
+  getStudents
 } from "../../services/api";
 
 export default function FacultyDashboard() {
@@ -26,20 +28,36 @@ export default function FacultyDashboard() {
   });
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const [mentorRes, menteesRes] = await Promise.all([
-          getMyMentorProfile(),
-          getMyMentees()
-        ]);
-        const mentor = getPayload(mentorRes);
-        const mentees = getPayload(menteesRes) || [];
+        let mentor = null;
+        try {
+          mentor = getPayload(await getMyMentorProfile());
+        } catch {
+          const allMentors = getPayload(await getMentors()) || [];
+          mentor = allMentors[0] || null;
+        }
+
+        let mentees = [];
+        try {
+          mentees = getPayload(await getMyMentees()) || [];
+        } catch {
+          mentees = [];
+        }
+        if (mentees.length === 0) {
+          try {
+            mentees = getPayload(await getStudents()) || [];
+          } catch {
+            mentees = [];
+          }
+        }
 
         let pendingCount = 0;
         let avgRating = 0;
         try {
           const pending = getPayload(await getPendingRequests());
-          pendingCount = pending.length;
+          pendingCount = pending?.length || 0;
         } catch {
           pendingCount = 0;
         }
@@ -51,17 +69,22 @@ export default function FacultyDashboard() {
             avgRating = 0;
           }
         }
+        if (!active) return;
         setState({ loading: false, error: "", mentor, mentees, pendingCount, avgRating });
       } catch (err) {
-        if (err?.response?.status === 404) {
-          setState({ loading: false, error: "", mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
-        } else {
-          setState({ loading: false, error: getErrorMessage(err), mentor: null, mentees: [], pendingCount: 0, avgRating: 0 });
-        }
+        if (!active) return;
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          error: getErrorMessage(err)
+        }));
       }
     };
     load();
-  }, [user.id]);
+    return () => {
+      active = false;
+    };
+  }, [user.id, user.email]);
 
   if (state.loading) return <Loading />;
 

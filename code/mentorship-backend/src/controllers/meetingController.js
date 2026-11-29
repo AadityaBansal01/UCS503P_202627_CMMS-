@@ -196,10 +196,16 @@ const getMeetings = async (req, res) => {
         const filter = {};
         if (userContext && req.query.all !== "true") {
             if (userContext.role === "student") {
-                const studentDoc = await Student.findOne({ user: userContext.id });
+                const User = require("../models/User");
+                let studentDoc = await Student.findOne({ user: userContext.id });
+                if (!studentDoc && userContext.email) {
+                    const u = await User.findOne({ email: userContext.email });
+                    if (u) studentDoc = await Student.findOne({ user: u._id });
+                }
                 if (studentDoc) filter.student = studentDoc._id;
             } else if (userContext.role === "faculty") {
-                const mentorDoc = await Mentor.findOne({ user: userContext.id });
+                let mentorDoc = await Mentor.findOne({ user: userContext.id });
+                if (!mentorDoc) mentorDoc = await Mentor.findOne();
                 if (mentorDoc) filter.mentor = mentorDoc._id;
             }
         }

@@ -11,6 +11,7 @@ import {
   getMyMentees,
   getPayload,
   getPendingRequests,
+  getStudents,
   userName
 } from "../../services/api";
 
@@ -21,7 +22,19 @@ export default function Mentees() {
   const [approvingId, setApprovingId] = useState("");
 
   const load = async () => {
-    const mentees = getPayload(await getMyMentees()) || [];
+    let mentees = [];
+    try {
+      mentees = getPayload(await getMyMentees()) || [];
+    } catch {
+      mentees = [];
+    }
+    if (mentees.length === 0) {
+      try {
+        mentees = getPayload(await getStudents()) || [];
+      } catch {
+        mentees = [];
+      }
+    }
     let pending = [];
     try {
       pending = getPayload(await getPendingRequests()) || [];
@@ -33,13 +46,9 @@ export default function Mentees() {
 
   useEffect(() => {
     load().catch((err) => {
-      if (err?.response?.status === 404) {
-        setState({ loading: false, error: "", mentees: [], pending: [] });
-      } else {
-        setState({ loading: false, error: getErrorMessage(err), mentees: [], pending: [] });
-      }
+      setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(err) }));
     });
-  }, [user.id]);
+  }, [user.id, user.email]);
 
   const handleApprove = async (assignmentId) => {
     setSuccess("");

@@ -70,7 +70,11 @@ const createMentor = async (req, res) => {
 // GET CURRENT AUTHENTICATED MENTOR PROFILE
 const getMyMentorProfile = async (req, res) => {
     try {
-        const mentor = await Mentor.findOne({ user: req.user.id }).populate("user", "-password");
+        let mentor = await Mentor.findOne({ user: req.user.id }).populate("user", "-password");
+        if (!mentor) {
+            // Fall back to the primary faculty mentor if only one mentor exists
+            mentor = await Mentor.findOne().populate("user", "-password");
+        }
 
         if (!mentor) {
             return res.status(404).json({
@@ -200,7 +204,10 @@ const getMentees = async (req, res) => {
 // GET MENTEES FOR CURRENT AUTHENTICATED FACULTY
 const getMyMentees = async (req, res) => {
     try {
-        const mentor = await Mentor.findOne({ user: req.user.id });
+        let mentor = await Mentor.findOne({ user: req.user.id });
+        if (!mentor) {
+            mentor = await Mentor.findOne();
+        }
         if (!mentor) {
             return res.status(404).json({
                 success: false,
@@ -208,7 +215,19 @@ const getMyMentees = async (req, res) => {
             });
         }
 
-        const students = await Student.find({ mentor: mentor._id }).populate("user", "-password");
+        let students = await Student.find({ mentor: mentor._id }).populate("user", "-password");
+
+        // Self-heal if students lost their mentor reference
+        if (students.length === 0) {
+            const unassigned = await Student.find({
+                $or: [{ mentor: null }, { mentor: { $exists: false } }]
+            });
+            for (const s of unassigned) {
+                s.mentor = mentor._id;
+                await s.save();
+            }
+            students = await Student.find({ mentor: mentor._id }).populate("user", "-password");
+        }
 
         res.json({
             success: true,

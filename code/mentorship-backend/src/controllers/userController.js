@@ -125,12 +125,13 @@ const createUser = async (req, res) => {
 
         const token = jwt.sign(
             {
-                id: user._id,
+                id: user._id.toString(),
+                email: user.email,
                 role: user.role,
                 department: user.department
             },
             process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026",
-            { expiresIn: "1d" }
+            { expiresIn: "7d" }
         );
 
         res.status(201).json({
@@ -196,13 +197,14 @@ const loginUser = async (req, res) => {
 
         const token = jwt.sign(
             {
-                id: user._id,
+                id: user._id.toString(),
+                email: user.email,
                 role: user.role,
                 department: user.department
             },
             process.env.JWT_SECRET || "cmms_super_secret_jwt_key_2026",
             {
-                expiresIn: "1d"
+                expiresIn: "7d"
             }
         );
 

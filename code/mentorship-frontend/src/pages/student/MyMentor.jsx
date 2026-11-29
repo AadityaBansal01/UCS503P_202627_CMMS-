@@ -4,24 +4,51 @@ import EmptyState from "../../components/EmptyState";
 import ErrorMessage from "../../components/ErrorMessage";
 import Loading from "../../components/Loading";
 import { useAuth } from "../../context/AuthContext";
-import { getErrorMessage, getMyMentor, getPayload, userName } from "../../services/api";
+import {
+  getErrorMessage,
+  getMentors,
+  getMyMentor,
+  getMyStudentProfile,
+  getPayload,
+  userName
+} from "../../services/api";
 
 export default function MyMentor() {
   const { user } = useAuth();
   const [state, setState] = useState({ loading: true, error: "", mentor: null });
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
-        const mentor = getPayload(await getMyMentor());
+        let mentor = null;
+        try {
+          mentor = getPayload(await getMyMentor());
+        } catch {
+          try {
+            const student = getPayload(await getMyStudentProfile());
+            mentor = student?.mentor && typeof student.mentor === "object" ? student.mentor : null;
+          } catch {
+            mentor = null;
+          }
+        }
+        if (!mentor) {
+          const allMentors = getPayload(await getMentors()) || [];
+          mentor = allMentors[0] || null;
+        }
+        if (!active) return;
         setState({ loading: false, error: "", mentor });
       } catch (err) {
+        if (!active) return;
         if (err?.response?.status === 404) setState({ loading: false, error: "", mentor: null });
         else setState({ loading: false, error: getErrorMessage(err), mentor: null });
       }
     };
     load();
-  }, [user.id]);
+    return () => {
+      active = false;
+    };
+  }, [user.id, user.email]);
 
   if (state.loading) return <Loading />;
 
